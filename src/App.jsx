@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { HashRouter, Routes, Route } from 'react-router-dom';
 import { SchoolYearProvider } from '@/contexts/SchoolYearContext';
 import Layout from './Layout'
 import Dashboard from './pages/Dashboard'
@@ -14,7 +14,7 @@ import DatabaseQuery from './pages/DatabaseQuery'
 
 function App() {
   return (
-    <BrowserRouter>
+    <HashRouter>
       <SchoolYearProvider>
         <Layout>
           <Routes>
@@ -31,7 +31,7 @@ function App() {
           </Routes>
         </Layout>
       </SchoolYearProvider>
-    </BrowserRouter>
+    </HashRouter>
   )
 }
 

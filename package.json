@@ -1,7 +1,7 @@
 {
   "name": "gscongo",
   "private": true,
-  "version": "1.0.1",
+  "version": "1.0.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -70,8 +70,7 @@
     "publish": {
       "provider": "github",
       "owner": "Saha202045",
-      "repo": "gsCongo",
-      "releaseType": "release"
+      "repo": "gsCongo"
     }
   }
 }
