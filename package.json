@@ -1,14 +1,14 @@
 {
   "name": "gscongo",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "electron:dev": "concurrently \"npm run dev\" \"wait-on http://localhost:5173 && cross-env NODE_ENV=development electron .\"",
-    "electron:build": "npm run build && electron-builder",
-    "electron:publish": "npm run build && electron-builder --publish always"
+    "electron:build": "cross-env ELECTRON_BUILD=true npm run build && electron-builder",
+    "electron:publish": "cross-env ELECTRON_BUILD=true npm run build && electron-builder --publish always"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.71.2",
@@ -70,7 +70,8 @@
     "publish": {
       "provider": "github",
       "owner": "Saha202045",
-      "repo": "gsCongo"
+      "repo": "gsCongo",
+      "releaseType": "release"
     }
   }
 }

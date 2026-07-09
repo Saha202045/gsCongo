@@ -3,10 +3,16 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import path from 'path'
 
+// Détecte si on build pour Electron (desktop) ou pour le web (PWA)
+const isElectronBuild = process.env.ELECTRON_BUILD === 'true'
+
 export default defineConfig({
+  base: './', // ✅ Chemins relatifs, indispensable pour Electron (file://)
   plugins: [
     react(),
-    VitePWA({
+    // ✅ Le plugin PWA n'est chargé QUE pour une build web classique,
+    // jamais pour la version desktop Electron
+    !isElectronBuild && VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico', 'icon-192.png', 'icon-512.png'],
       manifest: {
@@ -20,34 +26,12 @@ export default defineConfig({
         start_url: '/',
         orientation: 'any',
         icons: [
-          {
-            src: 'icon-192.png',
-            sizes: '192x192',
-            type: 'image/png',
-            purpose: 'any'
-          },
-          {
-            src: 'icon-512.png',
-            sizes: '512x512',
-            type: 'image/png',
-            purpose: 'any'
-          }
+          { src: 'icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }
         ],
-        // ✅ Ajouter des screenshots (optionnel mais recommandé)
         screenshots: [
-          {
-            src: 'screenshot-wide.png',
-            sizes: '1280x720',
-            type: 'image/png',
-            form_factor: 'wide',
-            label: 'Dashboard EduGestion'
-          },
-          {
-            src: 'screenshot-mobile.png',
-            sizes: '750x1334',
-            type: 'image/png',
-            label: 'Application mobile EduGestion'
-          }
+          { src: 'screenshot-wide.png', sizes: '1280x720', type: 'image/png', form_factor: 'wide', label: 'Dashboard EduGestion' },
+          { src: 'screenshot-mobile.png', sizes: '750x1334', type: 'image/png', label: 'Application mobile EduGestion' }
         ]
       },
       workbox: {
@@ -58,25 +42,18 @@ export default defineConfig({
             handler: 'NetworkFirst',
             options: {
               cacheName: 'supabase-cache',
-              expiration: {
-                maxEntries: 50,
-                maxAgeSeconds: 60 * 60 * 24
-              },
-              cacheableResponse: {
-                statuses: [0, 200]
-              }
+              expiration: { maxEntries: 50, maxAgeSeconds: 60 * 60 * 24 },
+              cacheableResponse: { statuses: [0, 200] }
             }
           }
         ]
       },
-      devOptions: {
-        enabled: true
-      }
+      devOptions: { enabled: true }
     })
-  ],
+  ].filter(Boolean),
   server: {
     port: 5173,
-    strictPort: true, // Force ce port, erreur si occupé
+    strictPort: true,
   },
   resolve: {
     alias: {
