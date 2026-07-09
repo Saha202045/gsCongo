@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { supabase } from "@/lib/supabase";
+import { supabase } from "@/lib/database";
 import { useSchoolYear } from '@/contexts/SchoolYearContext';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -29,20 +29,21 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
     main_teacher_id: "none"
   });
   
-  const [subjects, setSubjects] = useState([]); // ✅ Matières de cette classe
+  const [subjects, setSubjects] = useState([]); // ✅ Matières affectées à cette classe (class_subjects)
+  const [catalogSubjects, setCatalogSubjects] = useState([]); // ✅ Catalogue global des matières
   const [newSubject, setNewSubject] = useState({
-    name: "",
-    code: "",
+    subject_id: "",
     coefficient: "",
     teacher_id: "none"
   });
-  
+
   const [loading, setLoading] = useState(false);
   const [teachers, setTeachers] = useState([]);
   const [activeTab, setActiveTab] = useState("info"); // ✅ Onglets : info ou matières
 
   useEffect(() => {
     loadTeachers();
+    loadCatalogSubjects();
   }, []);
 
   useEffect(() => {
@@ -82,39 +83,69 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
     setTeachers(data || []);
   };
 
-  const loadSubjects = async (classId) => {
+  const loadCatalogSubjects = async () => {
     const { data } = await supabase
       .from('subjects')
       .select('*')
-      .eq('class_id', classId)
-      .eq('school_year', selectedYear)
       .order('name');
-    setSubjects(data || []);
+    setCatalogSubjects(data || []);
+  };
+
+  const loadSubjects = async (classId) => {
+    const { data } = await supabase
+      .from('class_subjects')
+      .select('*')
+      .eq('class_id', classId)
+      .eq('school_year', selectedYear);
+
+    const { data: catalog } = await supabase
+      .from('subjects')
+      .select('*')
+      .order('name');
+    setCatalogSubjects(catalog || []);
+
+    const merged = (data || []).map(cs => {
+      const catalogSubject = (catalog || []).find(s => s.id === cs.subject_id);
+      return {
+        id: cs.id,
+        subject_id: cs.subject_id,
+        name: catalogSubject?.name || "Matière supprimée",
+        code: catalogSubject?.code,
+        coefficient: cs.coefficient,
+        teacher_id: cs.teacher_id
+      };
+    }).sort((a, b) => a.name.localeCompare(b.name));
+
+    setSubjects(merged);
   };
 
   const addSubject = () => {
-    if (!newSubject.name || !newSubject.coefficient) {
-      alert("Veuillez renseigner au moins le nom et le coefficient de la matière");
+    if (!newSubject.subject_id || !newSubject.coefficient) {
+      alert("Veuillez sélectionner une matière et renseigner son coefficient");
       return;
     }
 
-    // ✅ Vérifier si la matière existe déjà
-    if (subjects.find(s => s.name.toLowerCase() === newSubject.name.toLowerCase())) {
-      alert("Cette matière existe déjà pour cette classe !");
+    // ✅ Vérifier si la matière est déjà affectée à cette classe
+    if (subjects.find(s => s.subject_id === newSubject.subject_id)) {
+      alert("Cette matière est déjà affectée à cette classe !");
       return;
     }
+
+    const catalogSubject = catalogSubjects.find(s => s.id === newSubject.subject_id);
 
     setSubjects([...subjects, {
-      ...newSubject,
       id: `temp_${Date.now()}`, // ID temporaire
+      subject_id: newSubject.subject_id,
+      name: catalogSubject?.name,
+      code: catalogSubject?.code,
+      coefficient: newSubject.coefficient,
       teacher_id: newSubject.teacher_id === "none" ? null : newSubject.teacher_id,
-      isNew: true // ✅ Marquer comme nouvelle
+      isNew: true // ✅ Marquer comme nouvelle affectation
     }]);
 
     // Réinitialiser le formulaire
     setNewSubject({
-      name: "",
-      code: "",
+      subject_id: "",
       coefficient: "",
       teacher_id: "none"
     });
@@ -122,17 +153,17 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
 
   const removeSubject = async (subject) => {
     if (subject.isNew) {
-      // ✅ Nouvelle matière pas encore sauvegardée
+      // ✅ Nouvelle affectation pas encore sauvegardée
       setSubjects(subjects.filter(s => s.id !== subject.id));
     } else {
-      // ✅ Matière existante - supprimer de la BDD
-      if (!confirm(`Supprimer la matière "${subject.name}" ? Les notes associées seront conservées mais la matière ne sera plus liée à cette classe.`)) {
+      // ✅ Affectation existante - supprimer le lien classe/matière (le catalogue n'est pas touché)
+      if (!confirm(`Retirer "${subject.name}" de cette classe ? Les notes déjà enregistrées seront conservées.`)) {
         return;
       }
 
       try {
         const { error } = await supabase
-          .from('subjects')
+          .from('class_subjects')
           .delete()
           .eq('id', subject.id);
 
@@ -141,7 +172,7 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
         setSubjects(subjects.filter(s => s.id !== subject.id));
       } catch (error) {
         console.error('Erreur:', error);
-        alert('Erreur lors de la suppression de la matière');
+        alert('Erreur lors du retrait de la matière');
       }
     }
   };
@@ -217,12 +248,11 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
         classId = data.id;
       }
 
-      // ✅ Sauvegarder les nouvelles matières
+      // ✅ Sauvegarder les nouvelles affectations de matières
       const newSubjects = subjects.filter(s => s.isNew);
       if (newSubjects.length > 0) {
-        const subjectsToInsert = newSubjects.map(s => ({
-          name: s.name,
-          code: s.code || null,
+        const assignmentsToInsert = newSubjects.map(s => ({
+          subject_id: s.subject_id,
           coefficient: parseFloat(s.coefficient),
           teacher_id: s.teacher_id,
           class_id: classId,
@@ -230,8 +260,8 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
         }));
 
         const { error } = await supabase
-          .from('subjects')
-          .insert(subjectsToInsert);
+          .from('class_subjects')
+          .insert(assignmentsToInsert);
 
         if (error) throw error;
       }
@@ -254,6 +284,11 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
       setLoading(false);
     }
   };
+
+  // ✅ Matières du catalogue pas encore affectées à cette classe
+  const availableCatalogSubjects = catalogSubjects.filter(
+    cs => !subjects.find(s => s.subject_id === cs.id)
+  );
 
   const getTeacherName = (teacherId) => {
     if (!teacherId) return "Non assigné";
@@ -490,69 +525,82 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
 
               {/* Formulaire d'ajout de matière */}
               <div className="border-t pt-4">
-                <h4 className="font-semibold text-slate-700 mb-3">Ajouter une matière</h4>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <Label>Nom de la matière *</Label>
-                    <Input
-                      value={newSubject.name}
-                      onChange={(e) => setNewSubject({ ...newSubject, name: e.target.value })}
-                      placeholder="Ex: Mathématiques"
-                    />
-                  </div>
+                <h4 className="font-semibold text-slate-700 mb-3">Affecter une matière du catalogue</h4>
 
-                  <div>
-                    <Label>Code</Label>
-                    <Input
-                      value={newSubject.code}
-                      onChange={(e) => setNewSubject({ ...newSubject, code: e.target.value })}
-                      placeholder="Ex: MATH"
-                    />
-                  </div>
+                {availableCatalogSubjects.length === 0 ? (
+                  <p className="text-sm text-slate-500">
+                    {catalogSubjects.length === 0
+                      ? "Aucune matière dans le catalogue. Créez d'abord vos matières depuis l'onglet \"Matières\" de la barre latérale."
+                      : "Toutes les matières du catalogue sont déjà affectées à cette classe."}
+                  </p>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <Label>Matière *</Label>
+                        <Select
+                          value={newSubject.subject_id}
+                          onValueChange={(value) => setNewSubject({ ...newSubject, subject_id: value })}
+                        >
+                          <SelectTrigger>
+                            <SelectValue placeholder="Sélectionner une matière" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {availableCatalogSubjects.map(catalogSubject => (
+                              <SelectItem key={catalogSubject.id} value={catalogSubject.id}>
+                                {catalogSubject.name}
+                                {catalogSubject.code && ` (${catalogSubject.code})`}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
 
-                  <div>
-                    <Label>Coefficient *</Label>
-                    <Input
-                      type="number"
-                      step="0.5"
-                      min="0.5"
-                      max="10"
-                      value={newSubject.coefficient}
-                      onChange={(e) => setNewSubject({ ...newSubject, coefficient: e.target.value })}
-                      placeholder="Ex: 3"
-                    />
-                  </div>
+                      <div>
+                        <Label>Coefficient *</Label>
+                        <Input
+                          type="number"
+                          step="0.5"
+                          min="0.5"
+                          max="10"
+                          value={newSubject.coefficient}
+                          onChange={(e) => setNewSubject({ ...newSubject, coefficient: e.target.value })}
+                          placeholder="Ex: 3"
+                        />
+                      </div>
 
-                  <div>
-                    <Label>Enseignant</Label>
-                    <Select 
-                      value={newSubject.teacher_id} 
-                      onValueChange={(value) => setNewSubject({ ...newSubject, teacher_id: value })}
+                      <div>
+                        <Label>Enseignant</Label>
+                        <Select
+                          value={newSubject.teacher_id}
+                          onValueChange={(value) => setNewSubject({ ...newSubject, teacher_id: value })}
+                        >
+                          <SelectTrigger>
+                            <SelectValue placeholder="Aucun" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="none">Aucun</SelectItem>
+                            {teachers.map(teacher => (
+                              <SelectItem key={teacher.id} value={teacher.id}>
+                                {teacher.first_name} {teacher.last_name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+
+                    <Button
+                      type="button"
+                      onClick={addSubject}
+                      variant="outline"
+                      className="mt-3 w-full"
                     >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Aucun" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="none">Aucun</SelectItem>
-                        {teachers.map(teacher => (
-                          <SelectItem key={teacher.id} value={teacher.id}>
-                            {teacher.first_name} {teacher.last_name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-
-                <Button
-                  type="button"
-                  onClick={addSubject}
-                  variant="outline"
-                  className="mt-3 w-full"
-                >
-                  <Plus className="w-4 h-4 mr-2" />
-                  Ajouter cette matière
-                </Button>
+                      <Plus className="w-4 h-4 mr-2" />
+                      Ajouter cette matière
+                    </Button>
+                  </>
+                )}
               </div>
 
               {subjects.length === 0 && (

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { supabase } from "@/lib/supabase";
+import { supabase } from "@/lib/database";
 import PageHeader from "@/components/common/PageHeader";
 import TeacherForm from "@/components/teachers/TeacherForm";
 import { Users, Mail, Phone, Edit, Trash2 } from "lucide-react";

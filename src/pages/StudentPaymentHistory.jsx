@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { supabase } from "@/lib/supabase";
+import { supabase } from "@/lib/database";
 import { useSchoolYear } from '@/contexts/SchoolYearContext';
 import { useSearchParams, useNavigate } from "react-router-dom";
 import PageHeader from "@/components/common/PageHeader";

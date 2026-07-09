@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Générer Icône</title>
+</head>
+<body>
+  <canvas id="canvas192" width="192" height="192"></canvas>
+  <canvas id="canvas512" width="512" height="512"></canvas>
+  
+  <div style="margin-top: 20px;">
+    <button onclick="download('canvas192', 'icon-192.png')">Télécharger 192x192</button>
+    <button onclick="download('canvas512', 'icon-512.png')">Télécharger 512x512</button>
+  </div>
+
+  <script>
+    function drawIcon(canvasId, size) {
+      const canvas = document.getElementById(canvasId);
+      const ctx = canvas.getContext('2d');
+      
+      // Fond avec dégradé (comme ton app)
+      const gradient = ctx.createLinearGradient(0, 0, size, size);
+      gradient.addColorStop(0, '#1e3a5f');
+      gradient.addColorStop(1, '#2d5a87');
+      
+      // Dessiner le fond avec coins arrondis
+      const cornerRadius = size * 0.15;
+      ctx.beginPath();
+      ctx.moveTo(cornerRadius, 0);
+      ctx.lineTo(size - cornerRadius, 0);
+      ctx.quadraticCurveTo(size, 0, size, cornerRadius);
+      ctx.lineTo(size, size - cornerRadius);
+      ctx.quadraticCurveTo(size, size, size - cornerRadius, size);
+      ctx.lineTo(cornerRadius, size);
+      ctx.quadraticCurveTo(0, size, 0, size - cornerRadius);
+      ctx.lineTo(0, cornerRadius);
+      ctx.quadraticCurveTo(0, 0, cornerRadius, 0);
+      ctx.closePath();
+      ctx.fillStyle = gradient;
+      ctx.fill();
+      
+      // Icône école (style School de lucide-react)
+      ctx.strokeStyle = 'white';
+      ctx.fillStyle = 'white';
+      ctx.lineWidth = size * 0.03;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      
+      const iconSize = size * 0.5;
+      const iconX = (size - iconSize) / 2;
+      const iconY = (size - iconSize) / 2;
+      
+      // Dessiner une icône d'école simplifiée
+      // Toit
+      ctx.beginPath();
+      ctx.moveTo(iconX, iconY + iconSize * 0.3);
+      ctx.lineTo(iconX + iconSize / 2, iconY);
+      ctx.lineTo(iconX + iconSize, iconY + iconSize * 0.3);
+      ctx.stroke();
+      
+      // Bâtiment
+      ctx.strokeRect(iconX + iconSize * 0.15, iconY + iconSize * 0.3, iconSize * 0.7, iconSize * 0.6);
+      
+      // Porte
+      ctx.fillRect(iconX + iconSize * 0.4, iconY + iconSize * 0.6, iconSize * 0.2, iconSize * 0.3);
+      
+      // Fenêtres
+      ctx.fillRect(iconX + iconSize * 0.25, iconY + iconSize * 0.45, iconSize * 0.1, iconSize * 0.1);
+      ctx.fillRect(iconX + iconSize * 0.65, iconY + iconSize * 0.45, iconSize * 0.1, iconSize * 0.1);
+    }
+    
+    drawIcon('canvas192', 192);
+    drawIcon('canvas512', 512);
+    
+    function download(canvasId, filename) {
+      const canvas = document.getElementById(canvasId);
+      const link = document.createElement('a');
+      link.download = filename;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    }
+  </script>
+</body>
+</html>

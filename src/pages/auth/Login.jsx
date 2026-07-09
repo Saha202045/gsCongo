@@ -1,13 +1,15 @@
 import React, { useState } from "react";
-import { supabase } from "@/lib/supabase";
+import { supabase } from "@/lib/database";
 import { useNavigate, Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
+import { useAuth } from "@/contexts/AuthContext";
 import { Mail, Lock, Eye, EyeOff, GraduationCap, Loader2, AlertCircle } from "lucide-react";
 
 export default function Login() {
+  const { signIn } = useAuth(); // ✅ Utiliser le contexte
   const navigate = useNavigate();
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -23,15 +25,8 @@ export default function Login() {
     setError("");
 
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: formData.email,
-        password: formData.password
-      });
-
-      if (error) throw error;
-
-      // Rediriger vers le dashboard
-      navigate("/dashboard");
+      await signIn(formData.email, formData.password); // ✅ Utiliser signIn du contexte
+      navigate("/"); // ✅ Redirection après connexion
     } catch (error) {
       console.error('Erreur:', error);
       setError(error.message || "Email ou mot de passe incorrect");

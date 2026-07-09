@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { supabase } from "@/lib/supabase";
+import { supabase } from "@/lib/database";
 import { useSchoolYear } from '@/contexts/SchoolYearContext';
 import PageHeader from "@/components/common/PageHeader";
 import DataTable from "@/components/common/DataTable";
@@ -13,11 +13,11 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { format } from "date-fns";
-import jsPDF from "jspdf";
+import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 
 export default function Grades() {
-  const { selectedYear } = useSchoolYear(); // ✅ Année scolaire active
+  const { selectedYear } = useSchoolYear(); //  Année scolaire active
   
   const [showForm, setShowForm] = useState(false);
   const [selectedGrade, setSelectedGrade] = useState(null);
@@ -34,7 +34,7 @@ export default function Grades() {
   const [classes, setClasses] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  // ✅ Gestion des colonnes visibles
+  // Gestion des colonnes visibles
   const [visibleColumns, setVisibleColumns] = useState(() => {
     const saved = localStorage.getItem("grades_columns");
     return saved ? JSON.parse(saved) : ["student", "class", "subject", "grade", "type", "trimester", "actions"];
@@ -46,41 +46,60 @@ export default function Grades() {
 
   useEffect(() => {
     loadData();
-  }, [selectedYear]); // ✅ Recharger quand l'année change
+  }, [selectedYear]); //  Recharger quand l'année change
 
   const loadData = async () => {
     setIsLoading(true);
     try {
-      const [gradesRes, studentsRes, subjectsRes, classesRes] = await Promise.all([
-        // ✅ Notes de l'année scolaire active
+      const [gradesRes, studentsRes, classSubjectsRes, catalogRes, classesRes] = await Promise.all([
+        // Notes de l'année scolaire active
         supabase
           .from('grades')
           .select('*')
           .eq('school_year', selectedYear)
           .order('created_at', { ascending: false }),
-        
-        // ✅ Élèves de l'année scolaire active
+
+        //  Élèves de l'année scolaire active
         supabase
           .from('students')
           .select('*')
           .eq('school_year', selectedYear),
-        
-        // ✅ Matières de l'année scolaire active
+
+        //  Matières affectées aux classes pour l'année active
         supabase
-          .from('subjects')
+          .from('class_subjects')
           .select('*')
           .eq('school_year', selectedYear),
-        
-        // ✅ Toutes les classes (permanentes)
+
+        //  Catalogue des matières (noms/codes)
+        supabase
+          .from('subjects')
+          .select('*'),
+
+        //  Toutes les classes (permanentes)
         supabase
           .from('classes')
           .select('*')
           .order('name')
       ]);
 
+      const catalog = catalogRes.data || [];
+      // ✅ Une matière affectée à une classe, avec son coefficient/enseignant pour l'année
+      const mergedSubjects = (classSubjectsRes.data || []).map(cs => {
+        const catalogSubject = catalog.find(s => s.id === cs.subject_id);
+        return {
+          id: cs.subject_id,
+          name: catalogSubject?.name || "Matière supprimée",
+          code: catalogSubject?.code,
+          coefficient: cs.coefficient,
+          teacher_id: cs.teacher_id,
+          class_id: cs.class_id
+        };
+      });
+
       setGrades(gradesRes.data || []);
       setStudents(studentsRes.data || []);
-      setSubjects(subjectsRes.data || []);
+      setSubjects(mergedSubjects);
       setClasses(classesRes.data || []);
     } catch (error) {
       console.error('Erreur:', error);
@@ -107,12 +126,18 @@ export default function Grades() {
   };
 
   const getStudent = (id) => students.find(s => s.id === id);
-  const getSubject = (id) => subjects.find(s => s.id === id);
+  // ✅ Le coefficient d'une matière dépend de la classe, il faut donc filtrer aussi par class_id
+  const getSubject = (subjectId, classId) => subjects.find(s => s.id === subjectId && s.class_id === classId);
   const getClass = (id) => classes.find(c => c.id === id);
+
+  // ✅ Liste dédupliquée par matière pour le filtre (une même matière peut être affectée à plusieurs classes)
+  const subjectFilterOptions = Array.from(
+    new Map(subjects.map(s => [s.id, s])).values()
+  );
 
   const filteredGrades = grades.filter(g => {
     const student = getStudent(g.student_id);
-    const subject = getSubject(g.subject_id);
+    const subject = getSubject(g.subject_id, g.class_id);
     
     const matchesSearch = student 
       ? `${student.first_name} ${student.last_name}`.toLowerCase().includes(search.toLowerCase())
@@ -143,7 +168,7 @@ export default function Grades() {
     return "Très insuffisant";
   };
 
-  // ✅ Définition de toutes les colonnes possibles
+  //  Définition de toutes les colonnes possibles
   const allColumns = [
     {
       key: "student",
@@ -190,7 +215,7 @@ export default function Grades() {
       label: "Matière",
       header: "Matière",
       cell: (row) => {
-        const subject = getSubject(row.subject_id);
+        const subject = getSubject(row.subject_id, row.class_id);
         return (
           <div>
             <span className="text-slate-800 font-medium">{subject?.name || "-"}</span>
@@ -206,7 +231,7 @@ export default function Grades() {
       label: "Coefficient",
       header: "Coef.",
       cell: (row) => {
-        const subject = getSubject(row.subject_id);
+        const subject = getSubject(row.subject_id, row.class_id);
         return subject?.coefficient ? (
           <Badge variant="outline" className="text-xs">
             × {subject.coefficient}
@@ -297,26 +322,32 @@ export default function Grades() {
     }
   ];
 
-  // ✅ Filtrer les colonnes à afficher
+  //  Filtrer les colonnes à afficher
   const columns = allColumns.filter(col => visibleColumns.includes(col.key));
 
-  // ✅ Export PDF
+  //  Export PDF
   const exportPDF = () => {
     const doc = new jsPDF();
     
     doc.setFontSize(20);
     doc.setTextColor(30, 58, 95);
-    doc.text("RELEVÉ DE NOTES", 105, 20, { align: "center" });
+    doc.text("RELEVÉ DE NOTES", doc.internal.pageSize.getWidth() / 2, 20, { align: "center" });
     
     doc.setFontSize(10);
     doc.setTextColor(100);
-    doc.text(`Date: ${new Date().toLocaleDateString("fr-FR")}`, 105, 28, { align: "center" });
-    doc.text(`Année scolaire: ${selectedYear}`, 105, 34, { align: "center" });
-    doc.text(`Total: ${filteredGrades.length} note(s)`, 105, 40, { align: "center" });
+    doc.text(`Date: ${new Date().toLocaleDateString("fr-FR")}`, doc.internal.pageSize.getWidth() / 2, 28, { align: "center" });
+    doc.text(`Année scolaire: ${selectedYear}`, doc.internal.pageSize.getWidth() / 2, 34, { align: "center" });
+    doc.text(`Total: ${filteredGrades.length} note(s)`, doc.internal.pageSize.getWidth() / 2, 40, { align: "center" });
+
+    // Statistiques
+    doc.setFontSize(9);
+    doc.text(`Moyenne: ${stats.average}/20`, 20, 48);
+    doc.text(`Note max: ${stats.highest}/20`, 80, 48);
+    doc.text(`Note min: ${stats.lowest}/20`, 140, 48);
 
     const tableData = filteredGrades.map(g => {
       const student = getStudent(g.student_id);
-      const subject = getSubject(g.subject_id);
+      const subject = getSubject(g.subject_id, g.class_id);
       const classInfo = getClass(g.class_id);
       
       return [
@@ -327,29 +358,46 @@ export default function Grades() {
         getGradeAppreciation(g.grade),
         g.grade_type || '-',
         g.trimester || '-',
-        g.date || '-'
+        g.date ? format(new Date(g.date), "dd/MM/yyyy") : '-'
       ];
     });
 
-    doc.autoTable({
-      startY: 46,
+    autoTable(doc, {
+      startY: 54,
       head: [['Élève', 'Classe', 'Matière', 'Note', 'Appréciation', 'Type', 'Trim.', 'Date']],
       body: tableData,
       theme: 'grid',
-      headStyles: { fillColor: [30, 58, 95] },
-      styles: { fontSize: 8 }
+      headStyles: { 
+        fillColor: [30, 58, 95],
+        textColor: [255, 255, 255],
+        fontSize: 9,
+        fontStyle: 'bold'
+      },
+      bodyStyles: {
+        fontSize: 8
+      },
+      alternateRowStyles: {
+        fillColor: [245, 245, 245]
+      },
+      columnStyles: {
+        3: { halign: 'center', fontStyle: 'bold' },
+        4: { halign: 'center' },
+        5: { halign: 'center' },
+        6: { halign: 'center' },
+        7: { halign: 'center' }
+      }
     });
 
     doc.save(`notes-${selectedYear}-${Date.now()}.pdf`);
   };
 
-  // ✅ Export CSV
+  // ✅ Export CSV corrigé
   const exportCSV = () => {
     const headers = ['Élève', 'Matricule', 'Classe', 'Matière', 'Coefficient', 'Note', 'Appréciation', 'Type', 'Trimestre', 'Date', 'Année scolaire', 'Commentaire'];
     
     const rows = filteredGrades.map(g => {
       const student = getStudent(g.student_id);
-      const subject = getSubject(g.subject_id);
+      const subject = getSubject(g.subject_id, g.class_id);
       const classInfo = getClass(g.class_id);
       
       return [
@@ -362,15 +410,24 @@ export default function Grades() {
         getGradeAppreciation(g.grade),
         g.grade_type || '',
         g.trimester || '',
-        g.date || '',
+        g.date ? format(new Date(g.date), "dd/MM/yyyy") : '',
         g.school_year || '',
         g.comment || ''
       ];
     });
 
-    const csvContent = [
-      headers.join(','),
-      ...rows.map(row => row.join(','))
+    // ✅ Ajouter le BOM UTF-8 au début pour Excel
+    const BOM = '\uFEFF';
+    const csvContent = BOM + [
+      headers.join(';'),
+      ...rows.map(row => row.map(cell => {
+        const cellStr = String(cell);
+        // Échapper les caractères spéciaux
+        if (cellStr.includes(';') || cellStr.includes('"') || cellStr.includes('\n')) {
+          return `"${cellStr.replace(/"/g, '""')}"`;
+        }
+        return cellStr;
+      }).join(';'))
     ].join('\n');
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -380,7 +437,7 @@ export default function Grades() {
     link.click();
   };
 
-  // ✅ Calculer les statistiques
+  //  Calculer les statistiques
   const stats = {
     average: filteredGrades.length > 0 
       ? (filteredGrades.reduce((sum, g) => sum + g.grade, 0) / filteredGrades.length).toFixed(2)
@@ -423,7 +480,7 @@ export default function Grades() {
         actionLabel="Ajouter une note"
       />
 
-      {/* ✅ Statistiques */}
+      {/*  Statistiques */}
       {filteredGrades.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
           <div className="bg-gradient-to-br from-blue-50 to-blue-100 p-4 rounded-xl border border-blue-200">
@@ -441,7 +498,7 @@ export default function Grades() {
         </div>
       )}
 
-      {/* ✅ Filtres */}
+      {/*  Filtres */}
       <div className="flex flex-col sm:flex-row gap-4 mb-6">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -471,7 +528,7 @@ export default function Grades() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Toutes les matières</SelectItem>
-            {subjects.map(s => (
+            {subjectFilterOptions.map(s => (
               <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
             ))}
           </SelectContent>

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useSchoolYear } from '@/contexts/SchoolYearContext';
-import { supabase } from "@/lib/supabase";
+import { supabase } from "@/lib/database";
 import PageHeader from "@/components/common/PageHeader";
 import DataTable from "@/components/common/DataTable";
 import EmptyState from "@/components/common/EmptyState";

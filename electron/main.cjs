@@ -1,0 +1,383 @@
+const { app, BrowserWindow, ipcMain } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const initSqlJs = require('sql.js');
+const isDev = process.env.NODE_ENV === 'development';
+
+let mainWindow;
+let db;
+let SQL;
+let dbPath;
+
+async function initDatabase() {
+  SQL = await initSqlJs();
+  
+  dbPath = path.join(app.getPath('userData'), 'gsCongo.sqlite');
+  
+  if (fs.existsSync(dbPath)) {
+    const fileBuffer = fs.readFileSync(dbPath);
+    db = new SQL.Database(fileBuffer);
+    console.log('Base de données chargée depuis:', dbPath);
+  } else {
+    db = new SQL.Database();
+    console.log('Nouvelle base de données créée');
+  }
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS classes (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      level TEXT,
+      section TEXT,
+      capacity INTEGER DEFAULT 30,
+      main_teacher_id TEXT,
+      school_year TEXT,
+      tuition_fee REAL,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS teachers (
+      id TEXT PRIMARY KEY,
+      employee_id TEXT,
+      first_name TEXT NOT NULL,
+      last_name TEXT NOT NULL,
+      email TEXT UNIQUE NOT NULL,
+      phone TEXT,
+      subjects TEXT,
+      hire_date TEXT,
+      salary REAL,
+      status TEXT DEFAULT 'Actif',
+      photo_url TEXT,
+      address TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS students (
+      id TEXT PRIMARY KEY,
+      first_name TEXT NOT NULL,
+      last_name TEXT NOT NULL,
+      gender TEXT,
+      matricule TEXT UNIQUE,
+      birth_date TEXT,
+      class_id TEXT,
+      photo_url TEXT,
+      address TEXT,
+      parent_name TEXT,
+      parent_phone TEXT,
+      parent_email TEXT,
+      status TEXT DEFAULT 'Actif',
+      school_year TEXT,
+      enrollment_date TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS subjects (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      code TEXT,
+      hours_per_week INTEGER,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS class_subjects (
+      id TEXT PRIMARY KEY,
+      class_id TEXT NOT NULL,
+      subject_id TEXT NOT NULL,
+      teacher_id TEXT,
+      coefficient REAL NOT NULL,
+      school_year TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS grades (
+      id TEXT PRIMARY KEY,
+      student_id TEXT,
+      subject_id TEXT,
+      class_id TEXT,
+      grade REAL NOT NULL,
+      grade_type TEXT,
+      trimester TEXT,
+      school_year TEXT,
+      date TEXT,
+      comment TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS payments (
+      id TEXT PRIMARY KEY,
+      student_id TEXT,
+      amount REAL NOT NULL,
+      payment_date TEXT,
+      payment_method TEXT,
+      payment_type TEXT,
+      school_year TEXT,
+      trimester TEXT,
+      months TEXT,
+      receipt_number TEXT,
+      notes TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS payrolls (
+      id TEXT PRIMARY KEY,
+      teacher_id TEXT,
+      month TEXT NOT NULL,
+      base_salary REAL NOT NULL,
+      bonuses REAL DEFAULT 0,
+      deductions REAL DEFAULT 0,
+      net_salary REAL NOT NULL,
+      payment_date TEXT,
+      payment_status TEXT DEFAULT 'En attente',
+      payment_method TEXT DEFAULT 'Virement',
+      notes TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS notifications (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      message TEXT,
+      type TEXT,
+      priority TEXT,
+      is_read INTEGER DEFAULT 0,
+      user_email TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
+
+  // Migration one-shot : l'ancien schéma de `subjects` mélangeait catalogue et
+  // affectation par classe (colonne class_id). On repart propre sur ces installations.
+  const subjectsInfo = db.exec("PRAGMA table_info(subjects)");
+  const subjectsColumns = subjectsInfo.length > 0
+    ? subjectsInfo[0].values.map(row => row[1])
+    : [];
+  if (subjectsColumns.includes('class_id')) {
+    db.run('DROP TABLE subjects');
+    db.run(`
+      CREATE TABLE subjects (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        code TEXT,
+        hours_per_week INTEGER,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+    console.log('Migration: ancienne table subjects remplacée par le catalogue + class_subjects');
+  }
+
+  // Migration additive : ajoute la colonne `gender` si elle manque sur une base existante
+  // (les données d'élèves existantes sont conservées, contrairement à la migration ci-dessus).
+  const studentsInfo = db.exec("PRAGMA table_info(students)");
+  const studentsColumns = studentsInfo.length > 0
+    ? studentsInfo[0].values.map(row => row[1])
+    : [];
+  if (!studentsColumns.includes('gender')) {
+    db.run('ALTER TABLE students ADD COLUMN gender TEXT');
+    console.log('Migration: colonne gender ajoutée à la table students');
+  }
+  if (!studentsColumns.includes('enrollment_date')) {
+    db.run('ALTER TABLE students ADD COLUMN enrollment_date TEXT');
+    console.log('Migration: colonne enrollment_date ajoutée à la table students');
+  }
+
+  // Migration additive : la colonne s'appelait `grade_value` alors que tout le frontend
+  // utilise `grade` — on la renomme pour aligner le schéma, sans perdre les notes existantes.
+  const gradesInfo = db.exec("PRAGMA table_info(grades)");
+  const gradesColumns = gradesInfo.length > 0
+    ? gradesInfo[0].values.map(row => row[1])
+    : [];
+  if (gradesColumns.includes('grade_value') && !gradesColumns.includes('grade')) {
+    db.run('ALTER TABLE grades RENAME COLUMN grade_value TO grade');
+    console.log('Migration: colonne grade_value renommée en grade sur la table grades');
+  }
+
+  saveDatabase();
+  console.log('Tables prêtes');
+}
+
+// Sauvegarde le fichier .sqlite sur le disque après chaque modification
+function saveDatabase() {
+  const data = db.export();
+  const buffer = Buffer.from(data);
+  fs.writeFileSync(dbPath, buffer);
+}
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1400,
+    height: 900,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      preload: path.join(__dirname, 'preload.cjs')
+    }
+  });
+
+  if (isDev) {
+    mainWindow.loadURL('http://localhost:5173');
+    mainWindow.webContents.openDevTools();
+  } else {
+    mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
+  }
+}
+
+app.whenReady().then(async () => {
+  await initDatabase();
+  createWindow();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') {
+    if (db) {
+      saveDatabase();
+      db.close();
+    }
+    app.quit();
+  }
+});
+
+function generateId() {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = Math.random() * 16 | 0;
+    const v = c === 'x' ? r : (r & 0x3 | 0x8);
+    return v.toString(16);
+  });
+}
+
+// db:insert/db:update sérialisent les objets/tableaux en JSON avant stockage (colonnes TEXT) ;
+// on fait l'inverse à la lecture pour que le renderer retrouve de vrais tableaux/objets (ex: payments.months).
+function parseJsonColumns(row) {
+  for (const key of Object.keys(row)) {
+    const val = row[key];
+    if (typeof val === 'string' && (val.startsWith('[') || val.startsWith('{'))) {
+      try {
+        row[key] = JSON.parse(val);
+      } catch {
+        // Pas du JSON valide, on garde la valeur telle quelle
+      }
+    }
+  }
+  return row;
+}
+
+// Convertit les résultats sql.js (format tableau) en tableau d'objets
+function execToObjects(result) {
+  if (!result || result.length === 0) return [];
+  const { columns, values } = result[0];
+  return values.map(row => {
+    const obj = {};
+    columns.forEach((col, i) => {
+      obj[col] = row[i];
+    });
+    return obj;
+  });
+}
+
+ipcMain.handle('db:select', (event, { table, conditions, orderBy, limit }) => {
+  try {
+    let query = `SELECT * FROM ${table}`;
+    const params = [];
+
+    if (conditions && conditions.length > 0) {
+      const clauses = conditions.map(({ column, operator, value }) => {
+        if (operator === 'IS NULL') {
+          return `${column} IS NULL`;
+        }
+        if (operator === 'IN') {
+          const placeholders = value.map(() => '?').join(', ');
+          params.push(...value);
+          return `${column} IN (${placeholders})`;
+        }
+        if (operator === 'LIKE') {
+          params.push(`%${value}%`);
+          return `${column} LIKE ?`;
+        }
+        params.push(value);
+        return `${column} ${operator} ?`;
+      });
+      query += ` WHERE ${clauses.join(' AND ')}`;
+    }
+
+    if (orderBy) {
+      query += ` ORDER BY ${orderBy}`;
+    }
+
+    if (limit) {
+      query += ` LIMIT ${limit}`;
+    }
+
+    const stmt = db.prepare(query);
+    stmt.bind(params);
+    const results = [];
+    while (stmt.step()) {
+      results.push(parseJsonColumns(stmt.getAsObject()));
+    }
+    stmt.free();
+
+    return { data: results, error: null };
+  } catch (error) {
+    console.error('Erreur SELECT:', error);
+    return { data: null, error: error.message };
+  }
+});
+
+ipcMain.handle('db:insert', (event, { table, data }) => {
+  try {
+    const rows = Array.isArray(data) ? data : [data];
+    const insertedRows = rows.map(row => {
+      const rowWithId = { ...row, id: generateId() };
+      const keys = Object.keys(rowWithId);
+      const placeholders = keys.map(() => '?').join(', ');
+      const values = keys.map(k => {
+        const val = rowWithId[k];
+        return typeof val === 'object' && val !== null ? JSON.stringify(val) : val;
+      });
+
+      const query = `INSERT INTO ${table} (${keys.join(', ')}) VALUES (${placeholders})`;
+      db.run(query, values);
+      return rowWithId;
+    });
+    saveDatabase();
+
+    return { data: insertedRows, error: null };
+  } catch (error) {
+    console.error('Erreur INSERT:', error);
+    return { data: null, error: error.message };
+  }
+});
+
+ipcMain.handle('db:update', (event, { table, id, data }) => {
+  try {
+    const keys = Object.keys(data);
+    const setClause = keys.map(k => `${k} = ?`).join(', ');
+    const values = keys.map(k => {
+      const val = data[k];
+      return typeof val === 'object' && val !== null ? JSON.stringify(val) : val;
+    });
+
+    const query = `UPDATE ${table} SET ${setClause} WHERE id = ?`;
+    db.run(query, [...values, id]);
+    saveDatabase();
+
+    return { data: [{ id, ...data }], error: null };
+  } catch (error) {
+    console.error('Erreur UPDATE:', error);
+    return { data: null, error: error.message };
+  }
+});
+
+ipcMain.handle('db:delete', (event, { table, id }) => {
+  try {
+    db.run(`DELETE FROM ${table} WHERE id = ?`, [id]);
+    saveDatabase();
+
+    return { data: null, error: null };
+  } catch (error) {
+    console.error('Erreur DELETE:', error);
+    return { data: null, error: error.message };
+  }
+});

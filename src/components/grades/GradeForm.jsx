@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { supabase } from "@/lib/supabase";
+import { supabase } from "@/lib/database";
 import { useSchoolYear } from '@/contexts/SchoolYearContext';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -93,7 +93,7 @@ export default function GradeForm({ open, onClose, grade, onSave }) {
   }, [formData.class_id, allStudents, allSubjects, selectedYear]);
 
   const loadData = async () => {
-    const [studentsRes, subjectsRes, classesRes] = await Promise.all([
+    const [studentsRes, classSubjectsRes, catalogRes, classesRes] = await Promise.all([
       // Tous les élèves actifs de l'année
       supabase
         .from('students')
@@ -101,14 +101,18 @@ export default function GradeForm({ open, onClose, grade, onSave }) {
         .eq('school_year', selectedYear)
         .eq('status', 'Actif')
         .order('last_name'),
-      
-      // Toutes les matières de l'année
+
+      // Matières affectées aux classes pour l'année active
+      supabase
+        .from('class_subjects')
+        .select('*')
+        .eq('school_year', selectedYear),
+
+      // Catalogue des matières (noms/codes)
       supabase
         .from('subjects')
-        .select('*')
-        .eq('school_year', selectedYear)
-        .order('name'),
-      
+        .select('*'),
+
       // Toutes les classes
       supabase
         .from('classes')
@@ -116,8 +120,23 @@ export default function GradeForm({ open, onClose, grade, onSave }) {
         .order('name')
     ]);
 
+    const catalog = catalogRes.data || [];
+    // ✅ Une matière du catalogue affectée à une classe, avec son coefficient/enseignant pour l'année
+    const mergedSubjects = (classSubjectsRes.data || []).map(cs => {
+      const catalogSubject = catalog.find(s => s.id === cs.subject_id);
+      return {
+        id: cs.subject_id,
+        name: catalogSubject?.name || "Matière supprimée",
+        code: catalogSubject?.code,
+        coefficient: cs.coefficient,
+        teacher_id: cs.teacher_id,
+        class_id: cs.class_id,
+        school_year: cs.school_year
+      };
+    });
+
     setAllStudents(studentsRes.data || []);
-    setAllSubjects(subjectsRes.data || []);
+    setAllSubjects(mergedSubjects);
     setClasses(classesRes.data || []);
   };
 

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { supabase } from "@/lib/supabase";
+import { supabase } from "@/lib/database";
 import { useSchoolYear } from '@/contexts/SchoolYearContext'; // ✅ Importer le hook
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

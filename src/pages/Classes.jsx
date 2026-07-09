@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
-import { supabase } from "@/lib/supabase";
+import { supabase } from "@/lib/database";
+import { useSchoolYear } from '@/contexts/SchoolYearContext';
 import PageHeader from "@/components/common/PageHeader";
 import EmptyState from "@/components/common/EmptyState";
 import ClassForm from "@/components/classes/ClassForm";
@@ -9,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
 export default function Classes() {
+  const { selectedYear } = useSchoolYear();
   const [showForm, setShowForm] = useState(false);
   const [selectedClass, setSelectedClass] = useState(null);
   const [deleteClass, setDeleteClass] = useState(null);
@@ -19,14 +21,15 @@ export default function Classes() {
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [selectedYear]); // ✅ Recharger les effectifs quand l'année scolaire change
 
   const loadData = async () => {
     setIsLoading(true);
     try {
       const [classesRes, studentsRes, teachersRes] = await Promise.all([
         supabase.from('classes').select('*').order('name'),
-        supabase.from('students').select('*'),
+        // ✅ Seuls les élèves inscrits pour l'année scolaire active comptent dans les effectifs de la classe
+        supabase.from('students').select('*').eq('school_year', selectedYear),
         supabase.from('teachers').select('*')
       ]);
 

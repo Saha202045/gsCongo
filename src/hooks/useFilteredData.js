@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { supabase } from '@/lib/supabase';
+import { supabase } from "@/lib/database";
 import { useSchoolYear } from '@/contexts/SchoolYearContext';
 
 export const useAllSchoolData = () => {
@@ -19,12 +19,13 @@ export const useAllSchoolData = () => {
           'classes',
           'payments',
           'grades',
-          'subjects'
+          'class_subjects'
         ];
 
         const tablesWithoutYear = [
           'teachers',
-          'payrolls'
+          'payrolls',
+          'subjects'
         ];
 
         const withYearPromises = tablesWithYear.map(table =>

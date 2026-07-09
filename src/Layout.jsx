@@ -13,32 +13,34 @@ import {
   Menu,
   X,
   LogOut,
-  School,  
+  School,
   Archive,
   MessageCircle,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  BookMarked
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { SchoolYearSelector } from "@/components/common/SchoolYearFilter";
-import NotificationBell from "@/components/common/NotificationBell";
+import { useAuth } from '@/contexts/AuthContext';
 
 const createPageUrl = (pageName) => {
   const routes = {
     Dashboard: "/",
     Students: "/students",
     Classes: "/classes",
+    Subjects: "/subjects",
     Teachers: "/teachers",
     Grades: "/grades",
     ReportCards: "/report-cards",
     Payments: "/payments",
-    StudentsByClass: "/students-by-class",
-    FinancialReport: "/financial-report",
+    //StudentsByClass: "/students-by-class",
+    //FinancialReport: "/financial-report",
     DatabaseQuery: "/database-query",
     Payroll: "/payroll",
-    ChatbotSaha: "/chatbot-saha",
-    Archives: "/archives"
+    //ChatbotSaha: "/chatbot-saha",
+    //Archives: "/archives"
   };
   return routes[pageName] || "/";
 };
@@ -47,31 +49,38 @@ const menuItems = [
   { name: "Tableau de bord", icon: LayoutDashboard, page: "Dashboard" },
   { name: "Élèves", icon: GraduationCap, page: "Students" },
   { name: "Classes", icon: BookOpen, page: "Classes" },
+  { name: "Matières", icon: BookMarked, page: "Subjects" },
   { name: "Enseignants", icon: Users, page: "Teachers" },
   { name: "Notes", icon: ClipboardList, page: "Grades" },
   { name: "Bulletins", icon: Receipt, page: "ReportCards" },
   { name: "Paiements", icon: CreditCard, page: "Payments" },
-  { name: "Élèves par classe", icon: Users, page: "StudentsByClass" },
-//  { name: "Fiches de paie", icon: Receipt, page: "Payroll" },
   { name: "Requêteur", icon: Settings, page: "DatabaseQuery" },
-//  { name: "Archivage", icon: Archive, page: "Archives" },
-//  { name: "Chatbot Saha", icon: MessageCircle, page: "ChatbotSaha" }
 ];
 
 export default function Layout({ children }) {
+  const { user, signOut } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [loading, setLoading] = useState(false); // ✅ Ajout du useState manquant
   const location = useLocation();
   
-  const user = {
-    full_name: "Utilisateur Test",
-    email: "user@test.com",
-    role: "admin"
+  // ✅ Fonction de déconnexion
+  const handleLogout = async () => {
+    setLoading(true);
+    try {
+      await signOut();
+    } catch (error) {
+      console.error('Erreur lors de la déconnexion:', error);
+      alert('Erreur lors de la déconnexion');
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleLogout = () => {
-    window.location.reload();
-  };
+  // ✅ Extraction correcte des données utilisateur Supabase
+  const displayName = user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Utilisateur';
+  const userEmail = user?.email || '';
+  const userInitial = displayName?.[0]?.toUpperCase() || 'U';
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -83,16 +92,14 @@ export default function Layout({ children }) {
           </div>
           <span className="font-semibold text-slate-800">EduGestion</span>
         </div>
-        <div className="flex items-center gap-2">
-          <NotificationBell />
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setSidebarOpen(!sidebarOpen)}
-          >
-            {sidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-          </Button>
-        </div>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => setSidebarOpen(true)}
+          className="lg:hidden"
+        >
+          <Menu className="w-5 h-5" />
+        </Button>
       </div>
 
       {/* Sidebar */}
@@ -135,6 +142,14 @@ export default function Layout({ children }) {
               <ChevronLeft className="w-4 h-4 text-slate-600" />
             )}
           </button>
+
+          {/* Bouton fermer mobile */}
+          <button
+            onClick={() => setSidebarOpen(false)}
+            className="lg:hidden p-2 hover:bg-slate-100 rounded-lg transition-colors"
+          >
+            <X className="w-5 h-5 text-slate-600" />
+          </button>
         </div>
 
         {/* Navigation - SCROLLABLE */}
@@ -168,25 +183,33 @@ export default function Layout({ children }) {
             {!sidebarCollapsed ? (
               <div className="flex items-center gap-3 p-3 rounded-xl bg-slate-50">
                 <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#d4a574] to-[#c49464] flex items-center justify-center text-white font-semibold">
-                  {user.full_name?.[0]?.toUpperCase() || user.email?.[0]?.toUpperCase()}
+                  {userInitial}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="font-medium text-sm text-slate-800 truncate">{user.full_name || user.email}</p>
-                  <p className="text-xs text-slate-500 capitalize">{user.role}</p>
+                  <p className="font-medium text-sm text-slate-800 truncate">{displayName}</p>
+                  <p className="text-xs text-slate-500 truncate">{userEmail}</p>
                 </div>
-                <Button variant="ghost" size="icon" onClick={handleLogout} className="text-slate-400 hover:text-slate-600">
+                <Button 
+                  variant="ghost" 
+                  size="icon" 
+                  onClick={handleLogout}
+                  disabled={loading}
+                  className="text-slate-400 hover:text-slate-600"
+                  title="Déconnexion"
+                >
                   <LogOut className="w-4 h-4" />
                 </Button>
               </div>
             ) : (
               <div className="flex flex-col items-center gap-2">
                 <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#d4a574] to-[#c49464] flex items-center justify-center text-white font-semibold">
-                  {user.full_name?.[0]?.toUpperCase() || user.email?.[0]?.toUpperCase()}
+                  {userInitial}
                 </div>
                 <Button 
                   variant="ghost" 
                   size="icon" 
-                  onClick={handleLogout} 
+                  onClick={handleLogout}
+                  disabled={loading}
                   className="text-slate-400 hover:text-slate-600"
                   title="Déconnexion"
                 >
@@ -210,38 +233,21 @@ export default function Layout({ children }) {
       <main 
         className={cn(
           "min-h-screen transition-all duration-300",
-          // Mobile : padding-top pour le header + padding-bottom
           "pt-16 pb-6",
-          // Desktop : marge à gauche pour la sidebar + padding-top pour la barre supérieure
           "lg:pt-0 lg:pb-8",
           sidebarCollapsed ? "lg:ml-20" : "lg:ml-72"
         )}
       >
-        {/* ✅ Barre supérieure Desktop - STICKY */}
+        {/* Barre supérieure Desktop - STICKY */}
         <div className="hidden lg:block sticky top-0 z-20 bg-white border-b border-slate-200 shadow-sm">
           <div className="flex items-center justify-between px-8 py-4">
             <div className="flex items-center gap-3">
               <SchoolYearSelector />
             </div>
-
-            <div className="flex items-center gap-4">
-              <NotificationBell />
-              {user && (
-                <div className="flex items-center gap-3 px-3 py-2 rounded-lg bg-slate-50">
-                  <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#d4a574] to-[#c49464] flex items-center justify-center text-white font-semibold text-sm">
-                    {user.full_name?.[0]?.toUpperCase() || user.email?.[0]?.toUpperCase()}
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium text-slate-800">{user.full_name || user.email}</p>
-                    <p className="text-xs text-slate-500 capitalize">{user.role}</p>
-                  </div>
-                </div>
-              )}
-            </div>
           </div>
         </div>
 
-        {/* ✅ Contenu de la page - AVEC padding pour ne pas être caché */}
+        {/* Contenu de la page */}
         <div className="p-6 lg:p-8">
           {children}
         </div>

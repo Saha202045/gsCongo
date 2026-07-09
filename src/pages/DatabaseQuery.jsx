@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { supabase } from "@/lib/supabase";
+import { supabase } from "@/lib/database";
 import PageHeader from "@/components/common/PageHeader";
 import { 
   Database, Download, Play, FileText, Filter, Plus, X, 
@@ -117,12 +117,24 @@ export default function DatabaseQuery() {
         { key: "id", label: "ID", type: "uuid" },
         { key: "name", label: "Nom", type: "text" },
         { key: "code", label: "Code", type: "text" },
+        { key: "hours_per_week", label: "Heures/semaine", type: "number" }
+      ],
+      relations: {}
+    },
+    class_subjects: {
+      label: "Matières par classe",
+      icon: "🔗",
+      columns: [
+        { key: "id", label: "ID", type: "uuid" },
         { key: "class_id", label: "ID Classe", type: "uuid" },
+        { key: "subject_id", label: "ID Matière", type: "uuid" },
         { key: "teacher_id", label: "ID Enseignant", type: "uuid" },
-        { key: "coefficient", label: "Coefficient", type: "number" }
+        { key: "coefficient", label: "Coefficient", type: "number" },
+        { key: "school_year", label: "Année scolaire", type: "text" }
       ],
       relations: {
         class_id: { table: "classes", column: "id" },
+        subject_id: { table: "subjects", column: "id" },
         teacher_id: { table: "teachers", column: "id" }
       }
     },
