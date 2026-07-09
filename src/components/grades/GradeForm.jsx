@@ -1,0 +1,398 @@
+import React, { useState, useEffect } from "react";
+import { supabase } from "@/lib/supabase";
+import { useSchoolYear } from '@/contexts/SchoolYearContext';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Calendar, Award } from "lucide-react";
+
+const gradeTypes = ["Devoir", "Examen", "Interrogation", "Participation"];
+const trimesters = ["Trimestre 1", "Trimestre 2", "Trimestre 3"];
+
+export default function GradeForm({ open, onClose, grade, onSave }) {
+  const { selectedYear } = useSchoolYear();
+  
+  const [formData, setFormData] = useState({
+    class_id: "",      // ✅ Classe en premier
+    student_id: "",    // ✅ Ensuite l'élève
+    subject_id: "",    // ✅ Puis la matière
+    grade: "",
+    grade_type: "",
+    trimester: "",
+    school_year: selectedYear,
+    date: new Date().toISOString().split('T')[0],
+    comment: ""
+  });
+  
+  const [loading, setLoading] = useState(false);
+  const [allStudents, setAllStudents] = useState([]); // ✅ Tous les élèves
+  const [allSubjects, setAllSubjects] = useState([]); // ✅ Toutes les matières
+  const [classes, setClasses] = useState([]);
+  
+  const [filteredStudents, setFilteredStudents] = useState([]); // ✅ Élèves filtrés par classe
+  const [filteredSubjects, setFilteredSubjects] = useState([]); // ✅ Matières filtrées par classe
+
+  useEffect(() => {
+    if (open) {
+      loadData();
+    }
+  }, [open, selectedYear]);
+
+  useEffect(() => {
+    if (grade) {
+      setFormData({
+        class_id: grade.class_id || "",
+        student_id: grade.student_id || "",
+        subject_id: grade.subject_id || "",
+        grade: grade.grade || "",
+        grade_type: grade.grade_type || "",
+        trimester: grade.trimester || "",
+        school_year: grade.school_year || selectedYear,
+        date: grade.date || new Date().toISOString().split('T')[0],
+        comment: grade.comment || ""
+      });
+    } else {
+      setFormData({
+        class_id: "",
+        student_id: "",
+        subject_id: "",
+        grade: "",
+        grade_type: "",
+        trimester: "",
+        school_year: selectedYear,
+        date: new Date().toISOString().split('T')[0],
+        comment: ""
+      });
+    }
+  }, [grade, open, selectedYear]);
+
+  // ✅ Filtrer les élèves et matières quand la classe change
+  useEffect(() => {
+    if (formData.class_id) {
+      // Filtrer les élèves de cette classe
+      const studentsInClass = allStudents.filter(s => s.class_id === formData.class_id);
+      setFilteredStudents(studentsInClass);
+      
+      // Filtrer les matières de cette classe
+      const subjectsInClass = allSubjects.filter(s => 
+        s.class_id === formData.class_id && 
+        s.school_year === selectedYear
+      );
+      setFilteredSubjects(subjectsInClass);
+      
+      // Réinitialiser l'élève et la matière si changement de classe
+      if (formData.student_id && !studentsInClass.find(s => s.id === formData.student_id)) {
+        setFormData(prev => ({ ...prev, student_id: "", subject_id: "" }));
+      }
+    } else {
+      setFilteredStudents([]);
+      setFilteredSubjects([]);
+    }
+  }, [formData.class_id, allStudents, allSubjects, selectedYear]);
+
+  const loadData = async () => {
+    const [studentsRes, subjectsRes, classesRes] = await Promise.all([
+      // Tous les élèves actifs de l'année
+      supabase
+        .from('students')
+        .select('*')
+        .eq('school_year', selectedYear)
+        .eq('status', 'Actif')
+        .order('last_name'),
+      
+      // Toutes les matières de l'année
+      supabase
+        .from('subjects')
+        .select('*')
+        .eq('school_year', selectedYear)
+        .order('name'),
+      
+      // Toutes les classes
+      supabase
+        .from('classes')
+        .select('*')
+        .order('name')
+    ]);
+
+    setAllStudents(studentsRes.data || []);
+    setAllSubjects(subjectsRes.data || []);
+    setClasses(classesRes.data || []);
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+
+    try {
+      const dataToSave = {
+        student_id: formData.student_id,
+        subject_id: formData.subject_id,
+        class_id: formData.class_id,
+        grade: parseFloat(formData.grade),
+        grade_type: formData.grade_type,
+        trimester: formData.trimester,
+        school_year: formData.school_year,
+        date: formData.date || null,
+        comment: formData.comment || null
+      };
+
+      if (grade?.id) {
+        const { error } = await supabase
+          .from('grades')
+          .update(dataToSave)
+          .eq('id', grade.id);
+
+        if (error) throw error;
+      } else {
+        const { error } = await supabase
+          .from('grades')
+          .insert([dataToSave]);
+
+        if (error) throw error;
+      }
+
+      onSave();
+      onClose();
+    } catch (error) {
+      console.error('Erreur:', error);
+      alert('Erreur lors de l\'enregistrement: ' + error.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onClose}>
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Award className="w-5 h-5" />
+            {grade ? "Modifier la note" : "Nouvelle note"}
+          </DialogTitle>
+        </DialogHeader>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {/* Année scolaire - GRISÉE */}
+          <div className="p-4 bg-gradient-to-r from-blue-50 to-blue-100 rounded-lg border-2 border-blue-200">
+            <div className="flex items-center gap-3">
+              <Calendar className="w-5 h-5 text-blue-600" />
+              <div className="flex-1">
+                <Label className="text-blue-900 font-semibold">Année scolaire</Label>
+                <Input
+                  value={formData.school_year}
+                  disabled
+                  className="mt-1 bg-white border-blue-300 text-blue-900 font-semibold cursor-not-allowed"
+                />
+              </div>
+            </div>
+            <p className="text-xs text-blue-700 mt-2">
+              {grade ? "L'année scolaire ne peut pas être modifiée" : "La note sera enregistrée pour l'année scolaire active"}
+            </p>
+          </div>
+
+          {/* ✅ 1. CLASSE EN PREMIER */}
+          <div>
+            <Label>1. Classe *</Label>
+            <Select 
+              required
+              value={formData.class_id} 
+              onValueChange={(value) => setFormData({ ...formData, class_id: value, student_id: "", subject_id: "" })}
+            >
+              <SelectTrigger className="border-2 border-[#1e3a5f]">
+                <SelectValue placeholder="Sélectionnez d'abord une classe" />
+              </SelectTrigger>
+              <SelectContent>
+                {classes.length === 0 ? (
+                  <div className="p-4 text-sm text-slate-500">
+                    Aucune classe disponible
+                  </div>
+                ) : (
+                  classes.map(cls => (
+                    <SelectItem key={cls.id} value={cls.id}>
+                      {cls.name} - {cls.level}
+                    </SelectItem>
+                  ))
+                )}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-slate-500 mt-1">
+              Commencez par sélectionner la classe
+            </p>
+          </div>
+
+          {/* ✅ 2. ÉLÈVE (filtré par classe) */}
+          <div>
+            <Label>2. Élève *</Label>
+            <Select 
+              required
+              value={formData.student_id} 
+              onValueChange={(value) => setFormData({ ...formData, student_id: value })}
+              disabled={!formData.class_id}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder={formData.class_id ? "Sélectionner un élève" : "Sélectionnez d'abord une classe"} />
+              </SelectTrigger>
+              <SelectContent>
+                {!formData.class_id ? (
+                  <div className="p-4 text-sm text-slate-500">
+                    Veuillez d'abord sélectionner une classe
+                  </div>
+                ) : filteredStudents.length === 0 ? (
+                  <div className="p-4 text-sm text-slate-500">
+                    Aucun élève dans cette classe
+                  </div>
+                ) : (
+                  filteredStudents.map(student => (
+                    <SelectItem key={student.id} value={student.id}>
+                      {student.first_name} {student.last_name}
+                      {student.matricule && ` (${student.matricule})`}
+                    </SelectItem>
+                  ))
+                )}
+              </SelectContent>
+            </Select>
+            {formData.class_id && (
+              <p className="text-xs text-slate-500 mt-1">
+                {filteredStudents.length} élève(s) dans cette classe
+              </p>
+            )}
+          </div>
+
+          {/* ✅ 3. MATIÈRE (filtrée par classe) */}
+          <div>
+            <Label>3. Matière *</Label>
+            <Select 
+              required
+              value={formData.subject_id} 
+              onValueChange={(value) => setFormData({ ...formData, subject_id: value })}
+              disabled={!formData.class_id}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder={formData.class_id ? "Sélectionner une matière" : "Sélectionnez d'abord une classe"} />
+              </SelectTrigger>
+              <SelectContent>
+                {!formData.class_id ? (
+                  <div className="p-4 text-sm text-slate-500">
+                    Veuillez d'abord sélectionner une classe
+                  </div>
+                ) : filteredSubjects.length === 0 ? (
+                  <div className="p-4 text-sm text-slate-500">
+                    Aucune matière configurée pour cette classe
+                  </div>
+                ) : (
+                  filteredSubjects.map(subject => (
+                    <SelectItem key={subject.id} value={subject.id}>
+                      {subject.name}
+                      {subject.code && ` (${subject.code})`}
+                      {subject.coefficient && ` - Coef. ${subject.coefficient}`}
+                    </SelectItem>
+                  ))
+                )}
+              </SelectContent>
+            </Select>
+            {formData.class_id && (
+              <p className="text-xs text-slate-500 mt-1">
+                {filteredSubjects.length} matière(s) dans cette classe
+              </p>
+            )}
+          </div>
+
+          {/* Note, Type et Trimestre */}
+          <div className="grid grid-cols-3 gap-4">
+            <div>
+              <Label>Note /20 *</Label>
+              <Input
+                required
+                type="number"
+                step="0.25"
+                min="0"
+                max="20"
+                value={formData.grade}
+                onChange={(e) => setFormData({ ...formData, grade: e.target.value })}
+                placeholder="15.5"
+              />
+              <p className="text-xs text-slate-500 mt-1">
+                Entre 0 et 20
+              </p>
+            </div>
+
+            <div>
+              <Label>Type *</Label>
+              <Select 
+                required
+                value={formData.grade_type} 
+                onValueChange={(value) => setFormData({ ...formData, grade_type: value })}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Type" />
+                </SelectTrigger>
+                <SelectContent>
+                  {gradeTypes.map(type => (
+                    <SelectItem key={type} value={type}>{type}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div>
+              <Label>Trimestre *</Label>
+              <Select 
+                required
+                value={formData.trimester} 
+                onValueChange={(value) => setFormData({ ...formData, trimester: value })}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Trimestre" />
+                </SelectTrigger>
+                <SelectContent>
+                  {trimesters.map(tri => (
+                    <SelectItem key={tri} value={tri}>{tri}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          {/* Date */}
+          <div>
+            <Label>Date de l'évaluation</Label>
+            <Input
+              type="date"
+              value={formData.date}
+              onChange={(e) => setFormData({ ...formData, date: e.target.value })}
+            />
+            <p className="text-xs text-slate-500 mt-1">
+              Date à laquelle l'évaluation a eu lieu
+            </p>
+          </div>
+
+          {/* Commentaire */}
+          <div>
+            <Label>Commentaire</Label>
+            <textarea
+              className="w-full border rounded-md p-2 min-h-[80px]"
+              value={formData.comment}
+              onChange={(e) => setFormData({ ...formData, comment: e.target.value })}
+              placeholder="Commentaire sur la performance de l'élève..."
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-4 border-t">
+            <Button type="button" variant="outline" onClick={onClose}>
+              Annuler
+            </Button>
+            <Button 
+              type="submit" 
+              disabled={loading}
+              className="bg-gradient-to-r from-[#1e3a5f] to-[#2d5a87]"
+            >
+              {loading ? "Enregistrement..." : "Enregistrer"}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -1,0 +1,313 @@
+import React, { useState, useEffect } from "react";
+import { supabase } from "@/lib/supabase";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Camera, X } from "lucide-react";
+
+const subjectsList = [
+  "Mathématiques", "Français", "Anglais", "Sciences", "Histoire", 
+  "Géographie", "Physique", "Chimie", "Biologie", "Éducation Physique",
+  "Arts", "Musique", "Informatique", "Philosophie", "Économie"
+];
+
+export default function TeacherForm({ open, onClose, teacher, onSave }) {
+  const [formData, setFormData] = useState({
+    first_name: "",
+    last_name: "",
+    email: "",
+    phone: "",
+    subjects: [],
+    hire_date: "",
+    salary: "",
+    status: "Actif",
+    photo_url: "",
+    address: "",
+    employee_id: ""
+  });
+  const [loading, setLoading] = useState(false);
+  const [photoPreview, setPhotoPreview] = useState(null);
+  const [selectedSubjects, setSelectedSubjects] = useState([]);
+
+  useEffect(() => {
+    if (teacher) {
+      setFormData({
+        first_name: teacher.first_name || "",
+        last_name: teacher.last_name || "",
+        email: teacher.email || "",
+        phone: teacher.phone || "",
+        subjects: teacher.subjects || [],
+        hire_date: teacher.hire_date || "",
+        salary: teacher.salary || "",
+        status: teacher.status || "Actif",
+        photo_url: teacher.photo_url || "",
+        address: teacher.address || "",
+        employee_id: teacher.employee_id || ""
+      });
+      setPhotoPreview(teacher.photo_url || null);
+      setSelectedSubjects(Array.isArray(teacher.subjects) ? teacher.subjects : []);
+    } else {
+      setFormData({
+        first_name: "",
+        last_name: "",
+        email: "",
+        phone: "",
+        subjects: [],
+        hire_date: "",
+        salary: "",
+        status: "Actif",
+        photo_url: "",
+        address: "",
+        employee_id: ""
+      });
+      setPhotoPreview(null);
+      setSelectedSubjects([]);
+    }
+  }, [teacher, open]);
+
+  const handlePhotoChange = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      if (file.size > 2 * 1024 * 1024) {
+        alert('La photo ne doit pas dépasser 2MB');
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setPhotoPreview(reader.result);
+        setFormData({ ...formData, photo_url: reader.result });
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const removePhoto = () => {
+    setPhotoPreview(null);
+    setFormData({ ...formData, photo_url: "" });
+  };
+
+  const toggleSubject = (subject) => {
+    const newSubjects = selectedSubjects.includes(subject)
+      ? selectedSubjects.filter(s => s !== subject)
+      : [...selectedSubjects, subject];
+    
+    setSelectedSubjects(newSubjects);
+    setFormData({ ...formData, subjects: newSubjects });
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+
+    try {
+      const dataToSave = {
+        ...formData,
+        salary: formData.salary ? parseFloat(formData.salary) : null
+      };
+
+      if (teacher?.id) {
+        const { error } = await supabase
+          .from('teachers')
+          .update(dataToSave)
+          .eq('id', teacher.id);
+
+        if (error) throw error;
+      } else {
+        const { error } = await supabase
+          .from('teachers')
+          .insert([dataToSave]);
+
+        if (error) throw error;
+      }
+
+      onSave();
+      onClose();
+    } catch (error) {
+      console.error('Erreur:', error);
+      alert('Erreur lors de l\'enregistrement');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onClose}>
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{teacher ? "Modifier l'enseignant" : "Nouvel enseignant"}</DialogTitle>
+        </DialogHeader>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {/* Photo */}
+          <div className="flex flex-col items-center gap-4 p-4 bg-slate-50 rounded-lg">
+            <Label>Photo de l'enseignant</Label>
+            {photoPreview ? (
+              <div className="relative">
+                <img 
+                  src={photoPreview} 
+                  alt="Aperçu" 
+                  className="w-32 h-32 rounded-full object-cover border-4 border-white shadow-lg"
+                />
+                <button
+                  type="button"
+                  onClick={removePhoto}
+                  className="absolute -top-2 -right-2 w-8 h-8 bg-red-500 text-white rounded-full flex items-center justify-center hover:bg-red-600 shadow-lg"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            ) : (
+              <div className="w-32 h-32 rounded-full bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center">
+                <Camera className="w-12 h-12 text-white" />
+              </div>
+            )}
+            <label className="cursor-pointer">
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handlePhotoChange}
+                className="hidden"
+              />
+              <span className="px-4 py-2 bg-white border border-slate-300 rounded-lg text-sm hover:bg-slate-50 inline-block">
+                {photoPreview ? "Changer la photo" : "Ajouter une photo"}
+              </span>
+            </label>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <Label>Prénom *</Label>
+              <Input
+                required
+                value={formData.first_name}
+                onChange={(e) => setFormData({ ...formData, first_name: e.target.value })}
+                placeholder="Sophie"
+              />
+            </div>
+
+            <div>
+              <Label>Nom *</Label>
+              <Input
+                required
+                value={formData.last_name}
+                onChange={(e) => setFormData({ ...formData, last_name: e.target.value })}
+                placeholder="Leblanc"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <Label>Email *</Label>
+              <Input
+                required
+                type="email"
+                value={formData.email}
+                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                placeholder="sophie.leblanc@ecole.cd"
+              />
+            </div>
+
+            <div>
+              <Label>Téléphone</Label>
+              <Input
+                type="tel"
+                value={formData.phone}
+                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                placeholder="+243 812 345 678"
+              />
+            </div>
+          </div>
+
+          <div>
+            <Label>Matières enseignées</Label>
+            <div className="grid grid-cols-3 gap-2 mt-2 p-4 border border-slate-200 rounded-lg max-h-48 overflow-y-auto">
+              {subjectsList.map(subject => (
+                <label key={subject} className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={selectedSubjects.includes(subject)}
+                    onChange={() => toggleSubject(subject)}
+                    className="rounded"
+                  />
+                  <span className="text-sm">{subject}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <Label>N° Employé</Label>
+              <Input
+                value={formData.employee_id}
+                onChange={(e) => setFormData({ ...formData, employee_id: e.target.value })}
+                placeholder="EMP001"
+              />
+            </div>
+
+            <div>
+              <Label>Date d'embauche</Label>
+              <Input
+                type="date"
+                value={formData.hire_date}
+                onChange={(e) => setFormData({ ...formData, hire_date: e.target.value })}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <Label>Salaire mensuel (FCFA)</Label>
+              <Input
+                type="number"
+                value={formData.salary}
+                onChange={(e) => setFormData({ ...formData, salary: e.target.value })}
+                placeholder="500000"
+              />
+            </div>
+
+            <div>
+              <Label>Statut</Label>
+              <Select 
+                value={formData.status} 
+                onValueChange={(value) => setFormData({ ...formData, status: value })}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Actif">Actif</SelectItem>
+                  <SelectItem value="Inactif">Inactif</SelectItem>
+                  <SelectItem value="Congé">En congé</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div>
+            <Label>Adresse</Label>
+            <textarea
+              className="w-full border rounded-md p-2 min-h-[80px]"
+              value={formData.address}
+              onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+              placeholder="Adresse complète"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-4">
+            <Button type="button" variant="outline" onClick={onClose}>
+              Annuler
+            </Button>
+            <Button type="submit" disabled={loading}>
+              {loading ? "Enregistrement..." : "Enregistrer"}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

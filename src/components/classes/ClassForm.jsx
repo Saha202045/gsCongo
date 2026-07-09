@@ -1,0 +1,584 @@
+import React, { useState, useEffect } from "react";
+import { supabase } from "@/lib/supabase";
+import { useSchoolYear } from '@/contexts/SchoolYearContext';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { BookOpen, Plus, Trash2, BookMarked } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+
+const levels = [
+  "Maternelle", "CP", "CE1", "CE2", "CM1", "CM2",
+  "6ème", "5ème", "4ème", "3ème",
+  "2nde", "1ère", "Terminale"
+];
+
+const sections = ["A", "B", "C", "D", "E"];
+
+export default function ClassForm({ open, onClose, classData, onSave }) {
+  const { selectedYear } = useSchoolYear();
+  
+  const [formData, setFormData] = useState({
+    name: "",
+    level: "",
+    section: "none",
+    capacity: 30,
+    tuition_fee: "",
+    main_teacher_id: "none"
+  });
+  
+  const [subjects, setSubjects] = useState([]); // ✅ Matières de cette classe
+  const [newSubject, setNewSubject] = useState({
+    name: "",
+    code: "",
+    coefficient: "",
+    teacher_id: "none"
+  });
+  
+  const [loading, setLoading] = useState(false);
+  const [teachers, setTeachers] = useState([]);
+  const [activeTab, setActiveTab] = useState("info"); // ✅ Onglets : info ou matières
+
+  useEffect(() => {
+    loadTeachers();
+  }, []);
+
+  useEffect(() => {
+    if (classData) {
+      setFormData({
+        name: classData.name || "",
+        level: classData.level || "",
+        section: classData.section || "none",
+        capacity: classData.capacity || 30,
+        tuition_fee: classData.tuition_fee || "",
+        main_teacher_id: classData.main_teacher_id || "none"
+      });
+      
+      // ✅ Charger les matières existantes
+      if (classData.id) {
+        loadSubjects(classData.id);
+      }
+    } else {
+      setFormData({
+        name: "",
+        level: "",
+        section: "none",
+        capacity: 30,
+        tuition_fee: "",
+        main_teacher_id: "none"
+      });
+      setSubjects([]);
+    }
+  }, [classData, open]);
+
+  const loadTeachers = async () => {
+    const { data } = await supabase
+      .from('teachers')
+      .select('*')
+      .eq('status', 'Actif')
+      .order('last_name');
+    setTeachers(data || []);
+  };
+
+  const loadSubjects = async (classId) => {
+    const { data } = await supabase
+      .from('subjects')
+      .select('*')
+      .eq('class_id', classId)
+      .eq('school_year', selectedYear)
+      .order('name');
+    setSubjects(data || []);
+  };
+
+  const addSubject = () => {
+    if (!newSubject.name || !newSubject.coefficient) {
+      alert("Veuillez renseigner au moins le nom et le coefficient de la matière");
+      return;
+    }
+
+    // ✅ Vérifier si la matière existe déjà
+    if (subjects.find(s => s.name.toLowerCase() === newSubject.name.toLowerCase())) {
+      alert("Cette matière existe déjà pour cette classe !");
+      return;
+    }
+
+    setSubjects([...subjects, {
+      ...newSubject,
+      id: `temp_${Date.now()}`, // ID temporaire
+      teacher_id: newSubject.teacher_id === "none" ? null : newSubject.teacher_id,
+      isNew: true // ✅ Marquer comme nouvelle
+    }]);
+
+    // Réinitialiser le formulaire
+    setNewSubject({
+      name: "",
+      code: "",
+      coefficient: "",
+      teacher_id: "none"
+    });
+  };
+
+  const removeSubject = async (subject) => {
+    if (subject.isNew) {
+      // ✅ Nouvelle matière pas encore sauvegardée
+      setSubjects(subjects.filter(s => s.id !== subject.id));
+    } else {
+      // ✅ Matière existante - supprimer de la BDD
+      if (!confirm(`Supprimer la matière "${subject.name}" ? Les notes associées seront conservées mais la matière ne sera plus liée à cette classe.`)) {
+        return;
+      }
+
+      try {
+        const { error } = await supabase
+          .from('subjects')
+          .delete()
+          .eq('id', subject.id);
+
+        if (error) throw error;
+
+        setSubjects(subjects.filter(s => s.id !== subject.id));
+      } catch (error) {
+        console.error('Erreur:', error);
+        alert('Erreur lors de la suppression de la matière');
+      }
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+
+    try {
+      const sectionValue = formData.section === "none" ? null : formData.section;
+
+      // ✅ Vérifier si une classe avec ce niveau + section existe déjà
+      if (!classData?.id) {
+        const { data: existingClass } = await supabase
+          .from('classes')
+          .select('id, name')
+          .eq('level', formData.level)
+          .is('section', sectionValue)
+          .maybeSingle();
+
+        if (existingClass) {
+          const sectionText = sectionValue ? ` section ${sectionValue}` : ' (sans section)';
+          alert(`❌ Une classe "${formData.level}${sectionText}" existe déjà !\n\nClasse existante : ${existingClass.name}`);
+          setLoading(false);
+          return;
+        }
+      } else {
+        const { data: existingClass } = await supabase
+          .from('classes')
+          .select('id, name')
+          .eq('level', formData.level)
+          .is('section', sectionValue)
+          .neq('id', classData.id)
+          .maybeSingle();
+
+        if (existingClass) {
+          const sectionText = sectionValue ? ` section ${sectionValue}` : ' (sans section)';
+          alert(`❌ Une classe "${formData.level}${sectionText}" existe déjà !\n\nClasse existante : ${existingClass.name}`);
+          setLoading(false);
+          return;
+        }
+      }
+
+      const dataToSave = {
+        name: formData.name,
+        level: formData.level,
+        section: sectionValue,
+        capacity: formData.capacity,
+        tuition_fee: formData.tuition_fee ? parseFloat(formData.tuition_fee) : null,
+        main_teacher_id: formData.main_teacher_id === "none" ? null : formData.main_teacher_id
+      };
+
+      let classId;
+
+      if (classData?.id) {
+        // ✅ Modifier la classe
+        const { error } = await supabase
+          .from('classes')
+          .update(dataToSave)
+          .eq('id', classData.id);
+
+        if (error) throw error;
+        classId = classData.id;
+      } else {
+        // ✅ Créer la classe
+        const { data, error } = await supabase
+          .from('classes')
+          .insert([dataToSave])
+          .select()
+          .single();
+
+        if (error) throw error;
+        classId = data.id;
+      }
+
+      // ✅ Sauvegarder les nouvelles matières
+      const newSubjects = subjects.filter(s => s.isNew);
+      if (newSubjects.length > 0) {
+        const subjectsToInsert = newSubjects.map(s => ({
+          name: s.name,
+          code: s.code || null,
+          coefficient: parseFloat(s.coefficient),
+          teacher_id: s.teacher_id,
+          class_id: classId,
+          school_year: selectedYear
+        }));
+
+        const { error } = await supabase
+          .from('subjects')
+          .insert(subjectsToInsert);
+
+        if (error) throw error;
+      }
+
+      onSave();
+      onClose();
+    } catch (error) {
+      console.error('Erreur:', error);
+      
+      if (error.code === '23505') {
+        if (error.message.includes('unique_class_level_section')) {
+          alert('❌ Une classe avec ce niveau et cette section existe déjà dans la base de données !');
+        } else {
+          alert('❌ Cette classe existe déjà dans la base de données !');
+        }
+      } else {
+        alert('Erreur lors de l\'enregistrement: ' + error.message);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const getTeacherName = (teacherId) => {
+    if (!teacherId) return "Non assigné";
+    const teacher = teachers.find(t => t.id === teacherId);
+    return teacher ? `${teacher.first_name} ${teacher.last_name}` : "Non assigné";
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onClose}>
+      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <BookOpen className="w-5 h-5" />
+            {classData ? "Modifier la classe" : "Nouvelle classe"}
+          </DialogTitle>
+        </DialogHeader>
+
+        {/* ✅ Onglets */}
+        <div className="flex gap-2 border-b mb-4">
+          <button
+            type="button"
+            onClick={() => setActiveTab("info")}
+            className={`px-4 py-2 font-medium transition-colors ${
+              activeTab === "info"
+                ? "text-[#1e3a5f] border-b-2 border-[#1e3a5f]"
+                : "text-slate-500 hover:text-slate-700"
+            }`}
+          >
+            Informations générales
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("subjects")}
+            className={`px-4 py-2 font-medium transition-colors flex items-center gap-2 ${
+              activeTab === "subjects"
+                ? "text-[#1e3a5f] border-b-2 border-[#1e3a5f]"
+                : "text-slate-500 hover:text-slate-700"
+            }`}
+          >
+            <BookMarked className="w-4 h-4" />
+            Matières
+            {subjects.length > 0 && (
+              <Badge variant="secondary">{subjects.length}</Badge>
+            )}
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {/* ✅ ONGLET : Informations générales */}
+          {activeTab === "info" && (
+            <>
+              {/* Information importante */}
+              <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
+                <p className="text-sm text-blue-800">
+                  💡 <strong>Note :</strong> Les classes sont permanentes et utilisées d'année en année. 
+                  Les élèves sont inscrits dans ces classes pour chaque année scolaire.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label>Nom de la classe *</Label>
+                  <Input
+                    required
+                    value={formData.name}
+                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                    placeholder="Ex: 6ème A"
+                  />
+                  <p className="text-xs text-slate-500 mt-1">
+                    Le nom complet de la classe (ex: 6ème A, CM2 B)
+                  </p>
+                </div>
+
+                <div>
+                  <Label>Niveau *</Label>
+                  <Select 
+                    required
+                    value={formData.level} 
+                    onValueChange={(value) => setFormData({ ...formData, level: value })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Sélectionner" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {levels.map(level => (
+                        <SelectItem key={level} value={level}>{level}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label>Section</Label>
+                  <Select 
+                    value={formData.section} 
+                    onValueChange={(value) => setFormData({ ...formData, section: value })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Aucune section" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Aucune</SelectItem>
+                      {sections.map(section => (
+                        <SelectItem key={section} value={section}>{section}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Optionnel - Pour diviser un niveau en sections
+                  </p>
+                </div>
+
+                <div>
+                  <Label>Capacité maximale *</Label>
+                  <Input
+                    required
+                    type="number"
+                    min="1"
+                    max="100"
+                    value={formData.capacity}
+                    onChange={(e) => setFormData({ ...formData, capacity: parseInt(e.target.value) || 30 })}
+                  />
+                  <p className="text-xs text-slate-500 mt-1">
+                    Nombre maximum d'élèves (par défaut: 30)
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label>Frais de scolarité annuels (FCFA)</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    step="1000"
+                    value={formData.tuition_fee}
+                    onChange={(e) => setFormData({ ...formData, tuition_fee: e.target.value })}
+                    placeholder="150000"
+                  />
+                  <p className="text-xs text-slate-500 mt-1">
+                    Montant total de la scolarité pour l'année
+                  </p>
+                </div>
+
+                <div>
+                  <Label>Professeur principal</Label>
+                  <Select 
+                    value={formData.main_teacher_id} 
+                    onValueChange={(value) => setFormData({ ...formData, main_teacher_id: value })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Aucun pour l'instant" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Aucun</SelectItem>
+                      {teachers.length === 0 ? (
+                        <div className="p-4 text-sm text-slate-500">
+                          Aucun enseignant actif disponible
+                        </div>
+                      ) : (
+                        teachers.map(teacher => (
+                          <SelectItem key={teacher.id} value={teacher.id}>
+                            {teacher.first_name} {teacher.last_name}
+                          </SelectItem>
+                        ))
+                      )}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Optionnel - Peut être défini plus tard
+                  </p>
+                </div>
+              </div>
+
+              {formData.level && (
+                <div className="p-3 bg-gradient-to-r from-purple-50 to-blue-50 rounded-lg border border-purple-200">
+                  <p className="text-sm font-medium text-purple-900">
+                    🎯 Combinaison sélectionnée : <strong>{formData.level}</strong>
+                    {formData.section && formData.section !== "none" && <strong> section {formData.section}</strong>}
+                    {(!formData.section || formData.section === "none") && <strong> (sans section)</strong>}
+                  </p>
+                  <p className="text-xs text-purple-700 mt-1">
+                    Cette combinaison doit être unique dans l'établissement
+                  </p>
+                </div>
+              )}
+            </>
+          )}
+
+          {/* ✅ ONGLET : Matières */}
+          {activeTab === "subjects" && (
+            <>
+              <div className="p-4 bg-purple-50 rounded-lg border border-purple-200">
+                <p className="text-sm text-purple-800">
+                  📚 <strong>Matières de la classe :</strong> Définissez les matières enseignées dans cette classe pour l'année scolaire <strong>{selectedYear}</strong>.
+                </p>
+              </div>
+
+              {/* Liste des matières existantes */}
+              {subjects.length > 0 && (
+                <div className="space-y-2">
+                  <h4 className="font-semibold text-slate-700">Matières configurées</h4>
+                  {subjects.map(subject => (
+                    <div key={subject.id} className="flex items-center justify-between p-3 bg-slate-50 rounded-lg border">
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium text-slate-800">{subject.name}</span>
+                          {subject.code && (
+                            <Badge variant="outline" className="text-xs">{subject.code}</Badge>
+                          )}
+                          <Badge className="bg-purple-100 text-purple-700">
+                            Coef. {subject.coefficient}
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-slate-500 mt-1">
+                          Enseignant : {getTeacherName(subject.teacher_id)}
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => removeSubject(subject)}
+                        className="text-red-500 hover:text-red-700"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Formulaire d'ajout de matière */}
+              <div className="border-t pt-4">
+                <h4 className="font-semibold text-slate-700 mb-3">Ajouter une matière</h4>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label>Nom de la matière *</Label>
+                    <Input
+                      value={newSubject.name}
+                      onChange={(e) => setNewSubject({ ...newSubject, name: e.target.value })}
+                      placeholder="Ex: Mathématiques"
+                    />
+                  </div>
+
+                  <div>
+                    <Label>Code</Label>
+                    <Input
+                      value={newSubject.code}
+                      onChange={(e) => setNewSubject({ ...newSubject, code: e.target.value })}
+                      placeholder="Ex: MATH"
+                    />
+                  </div>
+
+                  <div>
+                    <Label>Coefficient *</Label>
+                    <Input
+                      type="number"
+                      step="0.5"
+                      min="0.5"
+                      max="10"
+                      value={newSubject.coefficient}
+                      onChange={(e) => setNewSubject({ ...newSubject, coefficient: e.target.value })}
+                      placeholder="Ex: 3"
+                    />
+                  </div>
+
+                  <div>
+                    <Label>Enseignant</Label>
+                    <Select 
+                      value={newSubject.teacher_id} 
+                      onValueChange={(value) => setNewSubject({ ...newSubject, teacher_id: value })}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Aucun" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">Aucun</SelectItem>
+                        {teachers.map(teacher => (
+                          <SelectItem key={teacher.id} value={teacher.id}>
+                            {teacher.first_name} {teacher.last_name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <Button
+                  type="button"
+                  onClick={addSubject}
+                  variant="outline"
+                  className="mt-3 w-full"
+                >
+                  <Plus className="w-4 h-4 mr-2" />
+                  Ajouter cette matière
+                </Button>
+              </div>
+
+              {subjects.length === 0 && (
+                <div className="text-center py-8 text-slate-500">
+                  <BookMarked className="w-12 h-12 mx-auto mb-2 text-slate-300" />
+                  <p>Aucune matière configurée pour cette classe</p>
+                  <p className="text-sm mt-1">Ajoutez les matières enseignées ci-dessus</p>
+                </div>
+              )}
+            </>
+          )}
+
+          <div className="flex justify-end gap-2 pt-4 border-t">
+            <Button type="button" variant="outline" onClick={onClose}>
+              Annuler
+            </Button>
+            <Button 
+              type="submit" 
+              disabled={loading}
+              className="bg-gradient-to-r from-[#1e3a5f] to-[#2d5a87]"
+            >
+              {loading ? "Enregistrement..." : "Enregistrer"}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

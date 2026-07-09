@@ -1,0 +1,471 @@
+import React, { useState, useEffect } from "react";
+import { supabase } from "@/lib/supabase";
+import PageHeader from "@/components/common/PageHeader";
+import StatCard from "@/components/common/StatCard";
+import EmptyState from "@/components/common/EmptyState";
+import PaymentForm from "@/components/payments/PaymentForm";
+import InvoicePrint from "@/components/payments/InvoicePrint";
+import { CreditCard, Search, DollarSign, AlertCircle, CheckCircle, Plus, History, Download, FileText } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Progress } from "@/components/ui/progress";
+import { Link } from "react-router-dom";
+import { format } from "date-fns";
+import { jsPDF } from "jspdf";
+import autoTable from "jspdf-autotable";
+import { useSchoolYear } from '@/contexts/SchoolYearContext';
+
+// Fonction pour créer les URLs des pages (comme dans Base44)
+const createPageUrl = (pageName) => {
+  const routes = {
+    StudentPaymentHistory: "/student-payment-history"
+  };
+  return routes[pageName] || "/";
+};
+
+export default function Payments() {
+  const { selectedYear } = useSchoolYear(); 
+  const [showForm, setShowForm] = useState(false);
+  const [selectedPayment, setSelectedPayment] = useState(null);
+  const [selectedStudentId, setSelectedStudentId] = useState(null);
+  const [printPayment, setPrintPayment] = useState(null);
+  const [search, setSearch] = useState("");
+  const [classFilter, setClassFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+  
+  const [payments, setPayments] = useState([]);
+  const [students, setStudents] = useState([]);
+  const [classes, setClasses] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    loadData();
+  }, [selectedYear]);
+
+  const loadData = async () => {
+    setIsLoading(true);
+    try {
+      const [paymentsRes, studentsRes, classesRes] = await Promise.all([
+        supabase.from('payments').select('*').eq('school_year', selectedYear).order('payment_date', { ascending: false }), // ✅ Filtrer par année
+        supabase.from('students').select('*').eq('school_year', selectedYear), // ✅ Filtrer par année
+        supabase.from('classes').select('*').order('name')
+      ]);
+
+      setPayments(paymentsRes.data || []);
+      setStudents(studentsRes.data || []);
+      setClasses(classesRes.data || []);
+    } catch (error) {
+      console.error('Erreur:', error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // Calculer les statistiques par élève
+  const studentPaymentStats = students.map(student => {
+    const cls = classes.find(c => c.id === student.class_id);
+    const tuitionFee = cls?.tuition_fee || 0;
+    
+    const studentPayments = payments.filter(p => 
+      p.student_id === student.id && p.payment_type === "Scolarité"
+    );
+    
+    const totalPaid = studentPayments.reduce((sum, p) => sum + (p.amount || 0), 0);
+    const remaining = tuitionFee - totalPaid;
+    const paymentPercentage = tuitionFee > 0 ? (totalPaid / tuitionFee) * 100 : 0;
+    
+    return {
+      student,
+      class: cls,
+      tuitionFee,
+      totalPaid,
+      remaining,
+      paymentPercentage,
+      status: remaining <= 0 ? "paid" : remaining < tuitionFee ? "partial" : "unpaid",
+      lastPayment: studentPayments[0]
+    };
+  });
+
+// Filtrage
+  const filteredStats = studentPaymentStats.filter(stat => {
+    const matchesSearch = `${stat.student.first_name} ${stat.student.last_name} ${stat.student.matricule || ""}`
+      .toLowerCase()
+      .includes(search.toLowerCase());
+    const matchesClass = classFilter === "all" || stat.student.class_id === classFilter;
+    const matchesStatus = statusFilter === "all" || stat.status === statusFilter;
+    return matchesSearch && matchesClass && matchesStatus && stat.student.status === "Actif";
+  });
+
+  //  Statistiques globales (BASÉES SUR LES FILTRES)
+  const totalExpected = filteredStats.reduce((sum, s) => sum + s.tuitionFee, 0);
+  const totalPaid = filteredStats.reduce((sum, s) => sum + s.totalPaid, 0);
+  const totalRemaining = totalExpected - totalPaid;
+  const paidStudents = filteredStats.filter(s => s.status === "paid").length;
+  const totalStudents = filteredStats.length; // ✅ Nombre d'élèves filtrés
+
+  const getStatusBadge = (status, remaining) => {
+    if (status === "paid") {
+      return <Badge className="bg-emerald-100 text-emerald-700"><CheckCircle className="w-3 h-3 mr-1" />Payé</Badge>;
+    } else if (status === "partial") {
+      return <Badge className="bg-amber-100 text-amber-700"><AlertCircle className="w-3 h-3 mr-1" />Partiel</Badge>;
+    } else {
+      return <Badge className="bg-red-100 text-red-700"><AlertCircle className="w-3 h-3 mr-1" />Non payé</Badge>;
+    }
+  };
+
+  const handleAddPayment = (studentId) => {
+    setSelectedStudentId(studentId);
+    setShowForm(true);
+  };
+
+  const handlePrintInvoice = (stat) => {
+    setPrintPayment({
+      payment: stat.lastPayment || {
+        amount: stat.totalPaid,
+        payment_date: new Date(),
+        payment_type: "Scolarité",
+        payment_method: "Espèces",
+        trimester: "Annuel",
+        school_year: "2025-2026",
+        receipt_number: `REC-${Date.now()}`
+      },
+      student: stat.student,
+      classData: stat.class,
+      totalPaid: stat.totalPaid,
+      balance: stat.remaining
+    });
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center h-screen">
+        <div className="text-lg text-slate-600">Chargement...</div>
+      </div>
+    );
+  }
+
+  if (!isLoading && students.length === 0) {
+    return (
+      <div>
+        <PageHeader title="Paiements" subtitle="Gérez les frais de scolarité et les paiements" />
+        <EmptyState
+          icon={CreditCard}
+          title="Aucun élève inscrit"
+          description="Vous devez d'abord inscrire des élèves avant de gérer les paiements."
+        />
+      </div>
+    );
+  }
+
+    // ✅ Export PDF des paiements
+  const exportPDF = () => {
+    const doc = new jsPDF();
+    
+    // En-tête
+    doc.setFontSize(20);
+    doc.setTextColor(30, 58, 95);
+    doc.text("SUIVI DES PAIEMENTS", doc.internal.pageSize.getWidth() / 2, 20, { align: "center" });
+    
+    doc.setFontSize(10);
+    doc.setTextColor(100);
+    doc.text(`Date: ${new Date().toLocaleDateString("fr-FR")}`, doc.internal.pageSize.getWidth() / 2, 28, { align: "center" });
+    doc.text(`Année scolaire: ${selectedYear}`, doc.internal.pageSize.getWidth() / 2, 34, { align: "center" });
+    doc.text(`Total élèves: ${filteredStats.length}`, doc.internal.pageSize.getWidth() / 2, 40, { align: "center" });
+
+    // Statistiques globales
+    const totalExpected = filteredStats.reduce((sum, s) => sum + s.tuitionFee, 0);
+    const totalPaid = filteredStats.reduce((sum, s) => sum + s.totalPaid, 0);
+    const totalRemaining = totalExpected - totalPaid;
+    
+    doc.setFontSize(9);
+    doc.text(`Total attendu: ${totalExpected.toLocaleString()} FCFA`, 15, 48);
+    doc.text(`Total encaissé: ${totalPaid.toLocaleString()} FCFA`, 75, 48);
+    doc.text(`Reste à payer: ${totalRemaining.toLocaleString()} FCFA`, 140, 48);
+
+    const tableData = filteredStats.map(stat => [
+      stat.student.matricule || '-',
+      `${stat.student.first_name} ${stat.student.last_name}`,
+      stat.class?.name || '-',
+      `${stat.tuitionFee.toLocaleString()} F`,
+      `${stat.totalPaid.toLocaleString()} F`,
+      `${Math.max(0, stat.remaining).toLocaleString()} F`,
+      `${Math.round(stat.paymentPercentage)}%`,
+      stat.status === 'paid' ? 'Payé' : stat.status === 'partial' ? 'Partiel' : 'Non payé'
+    ]);
+
+    autoTable(doc, {
+      startY: 54,
+      head: [['Matricule', 'Élève', 'Classe', 'Frais annuels', 'Payé', 'Reste', 'Prog.', 'Statut']],
+      body: tableData,
+      theme: 'grid',
+      headStyles: { 
+        fillColor: [30, 58, 95],
+        textColor: [255, 255, 255],
+        fontSize: 9,
+        fontStyle: 'bold'
+      },
+      bodyStyles: {
+        fontSize: 8
+      },
+      alternateRowStyles: {
+        fillColor: [245, 245, 245]
+      },
+      columnStyles: {
+        3: { halign: 'right' },
+        4: { halign: 'right' },
+        5: { halign: 'right' },
+        6: { halign: 'center' }
+      }
+    });
+
+    doc.save(`paiements-${selectedYear}-${Date.now()}.pdf`);
+  };
+
+  // ✅ Export CSV des paiements
+  const exportCSV = () => {
+    const headers = ['Matricule', 'Prénom', 'Nom', 'Classe', 'Frais annuels (FCFA)', 'Payé (FCFA)', 'Reste (FCFA)', 'Progression (%)', 'Statut', 'Dernier paiement'];
+    
+    const rows = filteredStats.map(stat => [
+      stat.student.matricule || '',
+      stat.student.first_name,
+      stat.student.last_name,
+      stat.class?.name || '',
+      stat.tuitionFee,
+      stat.totalPaid,
+      Math.max(0, stat.remaining),
+      Math.round(stat.paymentPercentage),
+      stat.status === 'paid' ? 'Payé' : stat.status === 'partial' ? 'Partiel' : 'Non payé',
+      stat.lastPayment?.payment_date ? format(new Date(stat.lastPayment.payment_date), "dd/MM/yyyy") : ''
+    ]);
+
+    // Ajouter le BOM UTF-8 au début pour Excel
+    const BOM = '\uFEFF';
+    const csvContent = BOM + [
+      headers.join(';'),
+      ...rows.map(row => row.map(cell => {
+        const cellStr = String(cell);
+        if (cellStr.includes(';') || cellStr.includes('"') || cellStr.includes('\n')) {
+          return `"${cellStr.replace(/"/g, '""')}"`;
+        }
+        return cellStr;
+      }).join(';'))
+    ].join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `paiements-${selectedYear}-${Date.now()}.csv`;
+    link.click();
+  };
+
+  return (
+    <div>
+      <PageHeader
+        title="Paiements des frais de scolarité"
+        subtitle={`${students.filter(s => s.status === "Actif").length} élève(s) actif(s)`}
+      />
+
+      {/* Statistiques */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+        <StatCard
+          title="Total encaissé"
+          value={`${totalPaid.toLocaleString()} FCFA`}
+          icon={DollarSign}
+          color="green"
+        />
+        <StatCard
+          title="Total attendu"
+          value={`${totalExpected.toLocaleString()} FCFA`}
+          icon={CreditCard}
+          color="blue"
+        />
+        <StatCard
+          title="Reste à payer"
+          value={`${totalRemaining.toLocaleString()} FCFA`}
+          icon={AlertCircle}
+          color="rose"
+        />
+        <StatCard
+          title="Élèves à jour"
+          value={`${paidStudents}/${totalStudents}`} // ✅ APRÈS - utilise filteredStats
+          icon={CheckCircle}
+          color="gold"
+        />
+      </div>
+
+      {/* Filtres */}
+      <div className="flex flex-col sm:flex-row gap-4 mb-6">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+          <Input
+            placeholder="Rechercher un élève..."
+            className="pl-10"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+        <Select value={classFilter} onValueChange={setClassFilter}>
+          <SelectTrigger className="w-full sm:w-48">
+            <SelectValue placeholder="Classe" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Toutes les classes</SelectItem>
+            {classes.map(c => (
+              <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={statusFilter} onValueChange={setStatusFilter}>
+          <SelectTrigger className="w-full sm:w-48">
+            <SelectValue placeholder="Statut" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Tous les statuts</SelectItem>
+            <SelectItem value="paid">Payé</SelectItem>
+            <SelectItem value="partial">Paiement partiel</SelectItem>
+            <SelectItem value="unpaid">Non payé</SelectItem>
+          </SelectContent>
+        </Select>
+        <Button onClick={exportCSV} variant="outline">
+          <Download className="w-4 h-4 mr-2" />
+          CSV
+        </Button>
+        <Button onClick={exportPDF} className="bg-gradient-to-r from-[#1e3a5f] to-[#2d5a87]">
+          <FileText className="w-4 h-4 mr-2" />
+          PDF
+        </Button>
+      </div>
+
+      {/* Tableau des élèves */}
+      <div className="bg-white rounded-2xl border border-slate-100 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead>
+              <tr className="bg-slate-50 border-b border-slate-200">
+                <th className="px-6 py-4 text-left text-sm font-semibold text-slate-700">Élève</th>
+                <th className="px-6 py-4 text-left text-sm font-semibold text-slate-700">Classe</th>
+                <th className="px-6 py-4 text-right text-sm font-semibold text-slate-700">Frais annuels</th>
+                <th className="px-6 py-4 text-right text-sm font-semibold text-slate-700">Payé</th>
+                <th className="px-6 py-4 text-right text-sm font-semibold text-slate-700">Reste</th>
+                <th className="px-6 py-4 text-left text-sm font-semibold text-slate-700">Progression</th>
+                <th className="px-6 py-4 text-center text-sm font-semibold text-slate-700">Statut</th>
+                <th className="px-6 py-4 text-center text-sm font-semibold text-slate-700">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredStats.length === 0 ? (
+                <tr>
+                  <td colSpan="8" className="px-6 py-12 text-center text-slate-500">
+                    Aucun élève trouvé
+                  </td>
+                </tr>
+              ) : (
+                filteredStats.map(stat => (
+                  <tr key={stat.student.id} className="border-b border-slate-100 hover:bg-slate-50">
+                    <td className="px-6 py-4">
+                      <div className="flex items-center gap-3">
+                        {stat.student.photo_url ? (
+                          <img src={stat.student.photo_url} alt="" className="w-10 h-10 rounded-full object-cover" />
+                        ) : (
+                          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#1e3a5f] to-[#2d5a87] flex items-center justify-center text-white font-semibold text-sm">
+                            {stat.student.first_name?.[0]}{stat.student.last_name?.[0]}
+                          </div>
+                        )}
+                        <div>
+                          <p className="font-medium text-slate-800">
+                            {stat.student.first_name} {stat.student.last_name}
+                          </p>
+                          <p className="text-sm text-slate-500">{stat.student.matricule}</p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-6 py-4 text-slate-700">{stat.class?.name || "-"}</td>
+                    <td className="px-6 py-4 text-right font-medium text-slate-800">
+                      {stat.tuitionFee.toLocaleString()} FCFA
+                    </td>
+                    <td className="px-6 py-4 text-right font-medium text-emerald-600">
+                      {stat.totalPaid.toLocaleString()} FCFA
+                    </td>
+                    <td className="px-6 py-4 text-right font-medium text-rose-600">
+                      {Math.max(0, stat.remaining).toLocaleString()} FCFA
+                    </td>
+                    <td className="px-6 py-4">
+                      <div className="flex items-center gap-2">
+                        <Progress value={stat.paymentPercentage} className="flex-1 h-2" />
+                        <span className="text-sm font-medium text-slate-600 w-12 text-right">
+                          {Math.round(stat.paymentPercentage)}%
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-6 py-4 text-center">
+                      {getStatusBadge(stat.status, stat.remaining)}
+                    </td>
+                    <td className="px-6 py-4">
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-center gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleAddPayment(stat.student.id)}
+                          >
+                            <Plus className="w-4 h-4 mr-1" />
+                            Payer
+                          </Button>
+                          <Link to={createPageUrl("StudentPaymentHistory") + `?studentId=${stat.student.id}`}>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              title="Voir l'historique"
+                            >
+                              <History className="w-4 h-4" />
+                            </Button>
+                          </Link>
+                        </div>
+                        {stat.lastPayment?.months && stat.lastPayment.months.length > 0 && (
+                          <p className="text-xs text-slate-500 text-center">
+                            Dernier: {stat.lastPayment.months.slice(0, 2).join(", ")}
+                            {stat.lastPayment.months.length > 2 && ` +${stat.lastPayment.months.length - 2}`}
+                          </p>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Formulaire de paiement */}
+      <PaymentForm
+        open={showForm}
+        onClose={() => { setShowForm(false); setSelectedPayment(null); setSelectedStudentId(null); }}
+        payment={selectedPayment}
+        studentId={selectedStudentId}
+        onSave={() => {
+          loadData();
+          setSelectedStudentId(null);
+        }}
+      />
+
+      {/* Dialog d'impression */}
+      {printPayment && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setPrintPayment(null)}>
+          <div className="bg-white rounded-lg max-w-4xl w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <InvoicePrint
+              payment={printPayment.payment}
+              student={printPayment.student}
+              classData={printPayment.classData}
+              totalPaid={printPayment.totalPaid}
+              balance={printPayment.balance}
+              onClose={() => setPrintPayment(null)}
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
