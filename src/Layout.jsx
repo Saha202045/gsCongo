@@ -23,6 +23,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { SchoolYearSelector } from "@/components/common/SchoolYearFilter";
+import NotificationBell from "@/components/common/NotificationBell";
 import { useAuth } from '@/contexts/AuthContext';
 
 const createPageUrl = (pageName) => {
@@ -92,14 +93,17 @@ export default function Layout({ children }) {
           </div>
           <span className="font-semibold text-slate-800">EduGestion</span>
         </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => setSidebarOpen(true)}
-          className="lg:hidden"
-        >
-          <Menu className="w-5 h-5" />
-        </Button>
+        <div className="flex items-center gap-1">
+          <NotificationBell />
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setSidebarOpen(true)}
+            className="lg:hidden"
+          >
+            <Menu className="w-5 h-5" />
+          </Button>
+        </div>
       </div>
 
       {/* Sidebar */}
@@ -219,6 +223,20 @@ export default function Layout({ children }) {
             )}
           </div>
         )}
+
+        {/* Version & Copyright - toujours visible */}
+        <div className="flex-shrink-0 px-4 py-3 border-t border-slate-100">
+          {!sidebarCollapsed ? (
+            <p className="text-[11px] text-slate-400 text-center">
+              v{window.electronAPI?.appVersion || '1.0.0'} · © {new Date().getFullYear()} Sahadath Albath
+            </p>
+          ) : (
+            <p className="text-[9px] text-slate-400 text-center">
+              v{window.electronAPI?.appVersion || '1.0.0'}
+            </p>
+          )}
+        </div>
+        
       </aside>
 
       {/* Overlay */}
@@ -244,6 +262,7 @@ export default function Layout({ children }) {
             <div className="flex items-center gap-3">
               <SchoolYearSelector />
             </div>
+            <NotificationBell />
           </div>
         </div>
 

@@ -260,7 +260,7 @@ export default function GradeForm({ open, onClose, grade, onSave }) {
                   </div>
                 ) : filteredStudents.length === 0 ? (
                   <div className="p-4 text-sm text-slate-500">
-                    Aucun élève dans cette classe
+                    Aucun élève actif dans cette classe pour {selectedYear}. Vérifiez que l'élève est bien inscrit pour cette année scolaire et que son statut est "Actif".
                   </div>
                 ) : (
                   filteredStudents.map(student => (

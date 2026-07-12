@@ -36,7 +36,7 @@ export default function Sidebar({ open, onClose }) {
               <GraduationCap className="w-6 h-6 text-white" />
             </div>
             <div>
-              <h1 className="text-xl font-bold">GSCongo</h1>
+              <h1 className="text-xl font-bold">EduGestion</h1>
               <p className="text-xs text-white/70">Gestion Scolaire</p>
             </div>
           </div>
@@ -63,7 +63,7 @@ export default function Sidebar({ open, onClose }) {
 
         <div className="p-4 border-t border-white/10">
           <p className="text-xs text-white/50 text-center">
-            © 2025 GSCongo
+            v{window.electronAPI?.appVersion || '1.0.0'} · © {new Date().getFullYear()} Sahadath Albath
           </p>
         </div>
       </aside>
@@ -80,7 +80,7 @@ export default function Sidebar({ open, onClose }) {
               <GraduationCap className="w-6 h-6 text-white" />
             </div>
             <div>
-              <h1 className="text-xl font-bold">GSCongo</h1>
+              <h1 className="text-xl font-bold">EduGestion</h1>
               <p className="text-xs text-white/70">Gestion Scolaire</p>
             </div>
           </div>
@@ -114,7 +114,7 @@ export default function Sidebar({ open, onClose }) {
 
         <div className="p-4 border-t border-white/10">
           <p className="text-xs text-white/50 text-center">
-            © 2025 GSCongo
+            v{window.electronAPI?.appVersion || '1.0.0'} · © {new Date().getFullYear()} Sahadath Albath
           </p>
         </div>
       </aside>

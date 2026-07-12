@@ -371,7 +371,7 @@ export default function ReportCards() {
             <SelectContent>
               {filteredStudents.length === 0 ? (
                 <div className="p-4 text-sm text-slate-500">
-                  {selectedClass ? "Aucun élève dans cette classe" : "Sélectionnez d'abord une classe"}
+                  {selectedClass ? `Aucun élève actif dans cette classe pour ${selectedYear}` : "Sélectionnez d'abord une classe"}
                 </div>
               ) : (
                 filteredStudents.map(s => (

@@ -12,9 +12,21 @@ let dbPath;
 
 async function initDatabase() {
   SQL = await initSqlJs();
-  
+
   dbPath = path.join(app.getPath('userData'), 'gsCongo.sqlite');
-  
+
+  // Migration : l'app s'appelait "GS Congo" (productName) avant de devenir "EduGestion".
+  // Le dossier userData change de nom en conséquence — on récupère l'ancienne base si besoin
+  // pour qu'une mise à jour ne fasse pas disparaître les données existantes.
+  if (!fs.existsSync(dbPath)) {
+    const legacyDbPath = path.join(app.getPath('appData'), 'GS Congo', 'gsCongo.sqlite');
+    if (fs.existsSync(legacyDbPath)) {
+      fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+      fs.copyFileSync(legacyDbPath, dbPath);
+      console.log('Migration: base de données reprise depuis l\'ancien dossier "GS Congo"');
+    }
+  }
+
   if (fs.existsSync(dbPath)) {
     const fileBuffer = fs.readFileSync(dbPath);
     db = new SQL.Database(fileBuffer);
@@ -141,7 +153,20 @@ async function initDatabase() {
       type TEXT,
       priority TEXT,
       is_read INTEGER DEFAULT 0,
+      student_id TEXT,
+      trimester TEXT,
+      school_year TEXT,
       user_email TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS class_payment_deadlines (
+      id TEXT PRIMARY KEY,
+      class_id TEXT NOT NULL,
+      school_year TEXT NOT NULL,
+      trimester1_deadline TEXT,
+      trimester2_deadline TEXT,
+      trimester3_deadline TEXT,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
     );
   `);
@@ -192,6 +217,29 @@ async function initDatabase() {
     console.log('Migration: colonne grade_value renommée en grade sur la table grades');
   }
 
+  // Migration additive : les notifications de scolarité en retard doivent être rattachées
+  // à un élève/trimestre/année pour être générées sans doublon et respecter la règle de l'année scolaire.
+  const notificationsInfo = db.exec("PRAGMA table_info(notifications)");
+  const notificationsColumns = notificationsInfo.length > 0
+    ? notificationsInfo[0].values.map(row => row[1])
+    : [];
+  if (!notificationsColumns.includes('student_id')) {
+    db.run('ALTER TABLE notifications ADD COLUMN student_id TEXT');
+    console.log('Migration: colonne student_id ajoutée à la table notifications');
+  }
+  if (!notificationsColumns.includes('trimester')) {
+    db.run('ALTER TABLE notifications ADD COLUMN trimester TEXT');
+    console.log('Migration: colonne trimester ajoutée à la table notifications');
+  }
+  if (!notificationsColumns.includes('school_year')) {
+    db.run('ALTER TABLE notifications ADD COLUMN school_year TEXT');
+    console.log('Migration: colonne school_year ajoutée à la table notifications');
+  }
+  if (!notificationsColumns.includes('snoozed_until')) {
+    db.run('ALTER TABLE notifications ADD COLUMN snoozed_until TEXT');
+    console.log('Migration: colonne snoozed_until ajoutée à la table notifications');
+  }
+
   saveDatabase();
   console.log('Tables prêtes');
 }
@@ -207,6 +255,7 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1400,
     height: 900,
+    icon: path.join(__dirname, '../build/icon.ico'),
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -353,6 +402,10 @@ ipcMain.handle('db:insert', (event, { table, data }) => {
     console.error('Erreur INSERT:', error);
     return { data: null, error: error.message };
   }
+});
+
+ipcMain.on('get-app-version', (event) => {
+  event.returnValue = app.getVersion();
 });
 
 ipcMain.handle('db:update', (event, { table, id, data }) => {

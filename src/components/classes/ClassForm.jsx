@@ -37,6 +37,14 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
     teacher_id: "none"
   });
 
+  // ✅ Échéances de paiement par trimestre - propres à cette classe ET à l'année scolaire active
+  const [paymentDeadlines, setPaymentDeadlines] = useState({
+    trimester1_deadline: "",
+    trimester2_deadline: "",
+    trimester3_deadline: ""
+  });
+  const [paymentDeadlinesId, setPaymentDeadlinesId] = useState(null); // id de la ligne class_payment_deadlines existante, si déjà créée pour cette année
+
   const [loading, setLoading] = useState(false);
   const [teachers, setTeachers] = useState([]);
   const [activeTab, setActiveTab] = useState("info"); // ✅ Onglets : info ou matières
@@ -60,6 +68,7 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
       // ✅ Charger les matières existantes
       if (classData.id) {
         loadSubjects(classData.id);
+        loadPaymentDeadlines(classData.id);
       }
     } else {
       setFormData({
@@ -71,8 +80,10 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
         main_teacher_id: "none"
       });
       setSubjects([]);
+      setPaymentDeadlines({ trimester1_deadline: "", trimester2_deadline: "", trimester3_deadline: "" });
+      setPaymentDeadlinesId(null);
     }
-  }, [classData, open]);
+  }, [classData, open, selectedYear]);
 
   const loadTeachers = async () => {
     const { data } = await supabase
@@ -117,6 +128,27 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
     }).sort((a, b) => a.name.localeCompare(b.name));
 
     setSubjects(merged);
+  };
+
+  const loadPaymentDeadlines = async (classId) => {
+    const { data } = await supabase
+      .from('class_payment_deadlines')
+      .select('*')
+      .eq('class_id', classId)
+      .eq('school_year', selectedYear)
+      .maybeSingle();
+
+    if (data) {
+      setPaymentDeadlinesId(data.id);
+      setPaymentDeadlines({
+        trimester1_deadline: data.trimester1_deadline || "",
+        trimester2_deadline: data.trimester2_deadline || "",
+        trimester3_deadline: data.trimester3_deadline || ""
+      });
+    } else {
+      setPaymentDeadlinesId(null);
+      setPaymentDeadlines({ trimester1_deadline: "", trimester2_deadline: "", trimester3_deadline: "" });
+    }
   };
 
   const addSubject = () => {
@@ -262,6 +294,29 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
         const { error } = await supabase
           .from('class_subjects')
           .insert(assignmentsToInsert);
+
+        if (error) throw error;
+      }
+
+      // ✅ Sauvegarder les échéances de paiement de cette classe pour l'année active
+      const deadlinesToSave = {
+        trimester1_deadline: paymentDeadlines.trimester1_deadline || null,
+        trimester2_deadline: paymentDeadlines.trimester2_deadline || null,
+        trimester3_deadline: paymentDeadlines.trimester3_deadline || null
+      };
+      const hasAnyDeadline = Object.values(deadlinesToSave).some(v => v !== null);
+
+      if (paymentDeadlinesId) {
+        const { error } = await supabase
+          .from('class_payment_deadlines')
+          .update(deadlinesToSave)
+          .eq('id', paymentDeadlinesId);
+
+        if (error) throw error;
+      } else if (hasAnyDeadline) {
+        const { error } = await supabase
+          .from('class_payment_deadlines')
+          .insert([{ class_id: classId, school_year: selectedYear, ...deadlinesToSave }]);
 
         if (error) throw error;
       }
@@ -477,6 +532,43 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
                   </p>
                 </div>
               )}
+
+              {/* ✅ Dates limites de paiement - propres à l'année scolaire active */}
+              <div className="border-t pt-4">
+                <h4 className="font-semibold text-slate-700 mb-1">
+                  Dates limites de paiement — Année {selectedYear}
+                </h4>
+                <p className="text-xs text-slate-500 mb-3">
+                  Contrairement au reste de la fiche classe (permanente), ces dates ne s'appliquent qu'à l'année scolaire active.
+                  Une notification est envoyée à partir d'un mois avant l'échéance si aucun paiement n'a été enregistré pour ce trimestre.
+                </p>
+                <div className="grid grid-cols-3 gap-4">
+                  <div>
+                    <Label>Trimestre 1</Label>
+                    <Input
+                      type="date"
+                      value={paymentDeadlines.trimester1_deadline}
+                      onChange={(e) => setPaymentDeadlines({ ...paymentDeadlines, trimester1_deadline: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <Label>Trimestre 2</Label>
+                    <Input
+                      type="date"
+                      value={paymentDeadlines.trimester2_deadline}
+                      onChange={(e) => setPaymentDeadlines({ ...paymentDeadlines, trimester2_deadline: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <Label>Trimestre 3</Label>
+                    <Input
+                      type="date"
+                      value={paymentDeadlines.trimester3_deadline}
+                      onChange={(e) => setPaymentDeadlines({ ...paymentDeadlines, trimester3_deadline: e.target.value })}
+                    />
+                  </div>
+                </div>
+              </div>
             </>
           )}
 

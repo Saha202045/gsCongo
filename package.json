@@ -1,7 +1,9 @@
 {
   "name": "gscongo",
   "private": true,
-  "version": "1.0.3",
+  "version": "1.0.4",
+  "description": "Système de gestion scolaire EduGestion",
+  "author": "Sahadath Albath",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -59,13 +61,14 @@
   "main": "electron/main.cjs",
   "build": {
     "appId": "com.gscongo.app",
-    "productName": "GS Congo",
+    "productName": "EduGestion",
     "files": [
       "dist/**/*",
       "electron/**/*"
     ],
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "icon": "build/icon.ico"
     },
     "publish": {
       "provider": "github",
