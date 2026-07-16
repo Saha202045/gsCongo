@@ -15,6 +15,7 @@ export default function Subjects() {
   const [deleteBlockedClasses, setDeleteBlockedClasses] = useState(null);
   const [subjects, setSubjects] = useState([]);
   const [classes, setClasses] = useState([]);
+  const [teachers, setTeachers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -24,13 +25,15 @@ export default function Subjects() {
   const loadData = async () => {
     setIsLoading(true);
     try {
-      const [subjectsRes, classesRes] = await Promise.all([
+      const [subjectsRes, classesRes, teachersRes] = await Promise.all([
         supabase.from('subjects').select('*').order('name'),
-        supabase.from('classes').select('*').order('name')
+        supabase.from('classes').select('*').order('name'),
+        supabase.from('teachers').select('*')
       ]);
 
       setSubjects(subjectsRes.data || []);
       setClasses(classesRes.data || []);
+      setTeachers(teachersRes.data || []);
     } catch (error) {
       console.error('Erreur:', error);
     } finally {
@@ -44,12 +47,18 @@ export default function Subjects() {
       .select('*')
       .eq('subject_id', subject.id);
 
-    if (usages && usages.length > 0) {
-      const classNames = [...new Set(usages.map(u => {
+    // ✅ Bloquer aussi si un enseignant a déclaré cette matière comme spécialité
+    const teachersUsingIt = teachers.filter(
+      t => Array.isArray(t.subjects) && t.subjects.includes(subject.id)
+    );
+
+    if ((usages && usages.length > 0) || teachersUsingIt.length > 0) {
+      const classNames = [...new Set((usages || []).map(u => {
         const cls = classes.find(c => c.id === u.class_id);
         return cls ? cls.name : "classe inconnue";
       }))];
-      setDeleteBlockedClasses(classNames);
+      const teacherNames = teachersUsingIt.map(t => `${t.first_name} ${t.last_name}`);
+      setDeleteBlockedClasses({ classNames, teacherNames });
       return;
     }
 
@@ -180,9 +189,21 @@ export default function Subjects() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Impossible de supprimer cette matière</AlertDialogTitle>
-            <AlertDialogDescription>
-              Elle est encore affectée à {deleteBlockedClasses?.length > 1 ? "ces classes" : "cette classe"} : {deleteBlockedClasses?.join(", ")}.
-              Retirez-la d'abord de {deleteBlockedClasses?.length > 1 ? "ces classes" : "cette classe"} (onglet "Matières" du formulaire de classe) avant de la supprimer du catalogue.
+            <AlertDialogDescription asChild>
+              <div className="space-y-1">
+                {deleteBlockedClasses?.classNames.length > 0 && (
+                  <p>
+                    Encore affectée à {deleteBlockedClasses.classNames.length > 1 ? "ces classes" : "cette classe"} : {deleteBlockedClasses.classNames.join(", ")}.
+                    Retirez-la d'abord de {deleteBlockedClasses.classNames.length > 1 ? "ces classes" : "cette classe"} (onglet "Matières" du formulaire de classe).
+                  </p>
+                )}
+                {deleteBlockedClasses?.teacherNames.length > 0 && (
+                  <p>
+                    Encore déclarée comme spécialité par {deleteBlockedClasses.teacherNames.length > 1 ? "ces enseignants" : "cet enseignant"} : {deleteBlockedClasses.teacherNames.join(", ")}.
+                    Décochez-la d'abord dans leur fiche.
+                  </p>
+                )}
+              </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

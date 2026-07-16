@@ -15,6 +15,7 @@ const statusColors = {
 
 export default function Teachers() {
   const [teachers, setTeachers] = useState([]);
+  const [catalogSubjects, setCatalogSubjects] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [selectedTeacher, setSelectedTeacher] = useState(null);
@@ -27,17 +28,27 @@ export default function Teachers() {
   const loadData = async () => {
     setIsLoading(true);
     try {
-      const { data } = await supabase
-        .from('teachers')
-        .select('*')
-        .order('last_name');
+      const [teachersRes, subjectsRes] = await Promise.all([
+        supabase.from('teachers').select('*').order('last_name'),
+        supabase.from('subjects').select('*')
+      ]);
 
-      setTeachers(data || []);
+      setTeachers(teachersRes.data || []);
+      setCatalogSubjects(subjectsRes.data || []);
     } catch (error) {
       console.error('Erreur:', error);
     } finally {
       setIsLoading(false);
     }
+  };
+
+  // ✅ Résout les ids stockés dans teacher.subjects en noms du catalogue (ignore les références obsolètes)
+  const getTeacherSubjectNames = (teacher) => {
+    if (!Array.isArray(teacher.subjects) || teacher.subjects.length === 0) return "-";
+    const names = teacher.subjects
+      .map(id => catalogSubjects.find(s => s.id === id)?.name)
+      .filter(Boolean);
+    return names.length > 0 ? names.join(", ") : "-";
   };
 
   const handleDelete = async () => {
@@ -95,7 +106,7 @@ export default function Teachers() {
                   <div>
                     <h3 className="text-lg font-bold text-slate-800">{teacher.first_name} {teacher.last_name}</h3>
                     <p className="text-sm text-slate-600">
-                      {Array.isArray(teacher.subjects) ? teacher.subjects.join(", ") : teacher.subjects || "-"}
+                      {getTeacherSubjectNames(teacher)}
                     </p>
                   </div>
                   <Badge className={statusColors[teacher.status] || statusColors.Actif}>

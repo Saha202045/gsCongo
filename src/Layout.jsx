@@ -18,7 +18,8 @@ import {
   MessageCircle,
   ChevronLeft,
   ChevronRight,
-  BookMarked
+  BookMarked,
+  CalendarClock
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -33,6 +34,7 @@ const createPageUrl = (pageName) => {
     Classes: "/classes",
     Subjects: "/subjects",
     Teachers: "/teachers",
+    Timetable: "/timetable",
     Grades: "/grades",
     ReportCards: "/report-cards",
     Payments: "/payments",
@@ -48,10 +50,11 @@ const createPageUrl = (pageName) => {
 
 const menuItems = [
   { name: "Tableau de bord", icon: LayoutDashboard, page: "Dashboard" },
-  { name: "Élèves", icon: GraduationCap, page: "Students" },
   { name: "Classes", icon: BookOpen, page: "Classes" },
+  { name: "Élèves", icon: GraduationCap, page: "Students" },
   { name: "Matières", icon: BookMarked, page: "Subjects" },
   { name: "Enseignants", icon: Users, page: "Teachers" },
+  { name: "Emploi du temps", icon: CalendarClock, page: "Timetable" },
   { name: "Notes", icon: ClipboardList, page: "Grades" },
   { name: "Bulletins", icon: Receipt, page: "ReportCards" },
   { name: "Paiements", icon: CreditCard, page: "Payments" },

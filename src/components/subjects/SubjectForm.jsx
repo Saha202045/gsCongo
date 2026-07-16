@@ -32,8 +32,8 @@ export default function SubjectForm({ open, onClose, subject, onSave }) {
 
     try {
       const dataToSave = {
-        name: formData.name,
-        code: formData.code || null,
+        name: formData.name.trim(),
+        code: formData.code.trim() || null,
         hours_per_week: formData.hours_per_week ? parseInt(formData.hours_per_week) : null
       };
 

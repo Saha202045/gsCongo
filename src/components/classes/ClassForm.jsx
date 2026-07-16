@@ -325,13 +325,13 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
       onClose();
     } catch (error) {
       console.error('Erreur:', error);
-      
-      if (error.code === '23505') {
-        if (error.message.includes('unique_class_level_section')) {
-          alert('❌ Une classe avec ce niveau et cette section existe déjà dans la base de données !');
-        } else {
-          alert('❌ Cette classe existe déjà dans la base de données !');
-        }
+
+      if (error.message?.includes('idx_unique_class_subject_year') || error.message?.includes('class_subjects')) {
+        alert('❌ Cette matière est déjà affectée à cette classe pour cette année scolaire.');
+      } else if (error.message?.includes('unique_class_level_section')) {
+        alert('❌ Une classe avec ce niveau et cette section existe déjà dans la base de données !');
+      } else if (error.code === '23505') {
+        alert('❌ Cette classe existe déjà dans la base de données !');
       } else {
         alert('Erreur lors de l\'enregistrement: ' + error.message);
       }
@@ -344,6 +344,11 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
   const availableCatalogSubjects = catalogSubjects.filter(
     cs => !subjects.find(s => s.subject_id === cs.id)
   );
+
+  // ✅ Uniquement les enseignants ayant déclaré la matière sélectionnée comme spécialité
+  const teachersForSelectedSubject = newSubject.subject_id
+    ? teachers.filter(t => Array.isArray(t.subjects) && t.subjects.includes(newSubject.subject_id))
+    : [];
 
   const getTeacherName = (teacherId) => {
     if (!teacherId) return "Non assigné";
@@ -632,7 +637,7 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
                         <Label>Matière *</Label>
                         <Select
                           value={newSubject.subject_id}
-                          onValueChange={(value) => setNewSubject({ ...newSubject, subject_id: value })}
+                          onValueChange={(value) => setNewSubject({ ...newSubject, subject_id: value, teacher_id: "none" })}
                         >
                           <SelectTrigger>
                             <SelectValue placeholder="Sélectionner une matière" />
@@ -666,19 +671,25 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
                         <Select
                           value={newSubject.teacher_id}
                           onValueChange={(value) => setNewSubject({ ...newSubject, teacher_id: value })}
+                          disabled={!newSubject.subject_id}
                         >
                           <SelectTrigger>
-                            <SelectValue placeholder="Aucun" />
+                            <SelectValue placeholder={newSubject.subject_id ? "Aucun" : "Sélectionnez d'abord une matière"} />
                           </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="none">Aucun</SelectItem>
-                            {teachers.map(teacher => (
+                            {teachersForSelectedSubject.map(teacher => (
                               <SelectItem key={teacher.id} value={teacher.id}>
                                 {teacher.first_name} {teacher.last_name}
                               </SelectItem>
                             ))}
                           </SelectContent>
                         </Select>
+                        {newSubject.subject_id && teachersForSelectedSubject.length === 0 && (
+                          <p className="text-xs text-amber-600 mt-1">
+                            Aucun enseignant n'a déclaré cette matière comme spécialité. Ajoutez-la dans sa fiche (page Enseignants).
+                          </p>
+                        )}
                       </div>
                     </div>
 

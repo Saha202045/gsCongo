@@ -6,6 +6,7 @@ import Students from './pages/Students'
 import Classes from './pages/Classes'
 import Subjects from './pages/Subjects'
 import Teachers from './pages/Teachers'
+import Timetable from './pages/Timetable'
 import Grades from './pages/Grades'
 import Payments from './pages/Payments'
 import ReportCards from './pages/ReportCards'
@@ -23,6 +24,7 @@ function App() {
             <Route path="/classes" element={<Classes />} />
             <Route path="/subjects" element={<Subjects />} />
             <Route path="/teachers" element={<Teachers />} />
+            <Route path="/timetable" element={<Timetable />} />
             <Route path="/grades" element={<Grades />} />
             <Route path="/payments" element={<Payments />} />
             <Route path="/report-cards" element={<ReportCards />} />

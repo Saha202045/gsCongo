@@ -169,7 +169,47 @@ async function initDatabase() {
       trimester3_deadline TEXT,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
     );
+
+    CREATE TABLE IF NOT EXISTS time_periods (
+      id TEXT PRIMARY KEY,
+      label TEXT NOT NULL,
+      start_time TEXT NOT NULL,
+      end_time TEXT NOT NULL,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS timetable_slots (
+      id TEXT PRIMARY KEY,
+      class_id TEXT NOT NULL,
+      class_subject_id TEXT NOT NULL,
+      day_of_week INTEGER NOT NULL,
+      period_id TEXT NOT NULL,
+      school_year TEXT NOT NULL,
+      room TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS holidays (
+      id TEXT PRIMARY KEY,
+      start_date TEXT NOT NULL,
+      end_date TEXT,
+      label TEXT NOT NULL,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS timetable_overrides (
+      id TEXT PRIMARY KEY,
+      class_id TEXT NOT NULL,
+      date TEXT NOT NULL,
+      period_id TEXT NOT NULL,
+      class_subject_id TEXT,
+      room TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
   `);
+
+  db.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_unique_timetable_slot ON timetable_slots(class_id, day_of_week, period_id, school_year)');
+  db.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_unique_timetable_override ON timetable_overrides(class_id, date, period_id)');
 
   // Migration one-shot : l'ancien schéma de `subjects` mélangeait catalogue et
   // affectation par classe (colonne class_id). On repart propre sur ces installations.
@@ -239,6 +279,18 @@ async function initDatabase() {
     db.run('ALTER TABLE notifications ADD COLUMN snoozed_until TEXT');
     console.log('Migration: colonne snoozed_until ajoutée à la table notifications');
   }
+
+  // Migration défensive : la vérification "matière déjà affectée à cette classe" n'existait
+  // jusqu'ici que côté interface (JS). On supprime d'éventuels doublons existants puis on
+  // ajoute une contrainte d'unicité en base, pour bloquer aussi les cas contournant l'UI
+  // (ex: le Requêteur, ou une modification concurrente).
+  db.run(`
+    DELETE FROM class_subjects
+    WHERE id NOT IN (
+      SELECT MIN(id) FROM class_subjects GROUP BY class_id, subject_id, school_year
+    )
+  `);
+  db.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_unique_class_subject_year ON class_subjects(class_id, subject_id, school_year)');
 
   saveDatabase();
   console.log('Tables prêtes');

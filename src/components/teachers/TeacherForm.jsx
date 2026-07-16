@@ -7,12 +7,6 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Camera, X } from "lucide-react";
 
-const subjectsList = [
-  "Mathématiques", "Français", "Anglais", "Sciences", "Histoire", 
-  "Géographie", "Physique", "Chimie", "Biologie", "Éducation Physique",
-  "Arts", "Musique", "Informatique", "Philosophie", "Économie"
-];
-
 export default function TeacherForm({ open, onClose, teacher, onSave }) {
   const [formData, setFormData] = useState({
     first_name: "",
@@ -30,6 +24,16 @@ export default function TeacherForm({ open, onClose, teacher, onSave }) {
   const [loading, setLoading] = useState(false);
   const [photoPreview, setPhotoPreview] = useState(null);
   const [selectedSubjects, setSelectedSubjects] = useState([]);
+  const [catalogSubjects, setCatalogSubjects] = useState([]); // ✅ Catalogue global des matières (même source que la page Matières et les classes)
+
+  useEffect(() => {
+    loadCatalogSubjects();
+  }, []);
+
+  const loadCatalogSubjects = async () => {
+    const { data } = await supabase.from('subjects').select('*').order('name');
+    setCatalogSubjects(data || []);
+  };
 
   useEffect(() => {
     if (teacher) {
@@ -105,6 +109,9 @@ export default function TeacherForm({ open, onClose, teacher, onSave }) {
     try {
       const dataToSave = {
         ...formData,
+        // ✅ Ne garder que des références valides vers le catalogue (nettoie au passage
+        // d'éventuelles anciennes valeurs en texte libre ou des matières supprimées depuis)
+        subjects: formData.subjects.filter(id => catalogSubjects.some(s => s.id === id)),
         salary: formData.salary ? parseFloat(formData.salary) : null
       };
 
@@ -224,19 +231,28 @@ export default function TeacherForm({ open, onClose, teacher, onSave }) {
 
           <div>
             <Label>Matières enseignées</Label>
-            <div className="grid grid-cols-3 gap-2 mt-2 p-4 border border-slate-200 rounded-lg max-h-48 overflow-y-auto">
-              {subjectsList.map(subject => (
-                <label key={subject} className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={selectedSubjects.includes(subject)}
-                    onChange={() => toggleSubject(subject)}
-                    className="rounded"
-                  />
-                  <span className="text-sm">{subject}</span>
-                </label>
-              ))}
-            </div>
+            {catalogSubjects.length === 0 ? (
+              <p className="text-sm text-slate-500 mt-2 p-4 border border-slate-200 rounded-lg">
+                Aucune matière dans le catalogue. Créez d'abord vos matières depuis l'onglet "Matières" de la barre latérale.
+              </p>
+            ) : (
+              <div className="grid grid-cols-3 gap-2 mt-2 p-4 border border-slate-200 rounded-lg max-h-48 overflow-y-auto">
+                {catalogSubjects.map(subject => (
+                  <label key={subject.id} className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={selectedSubjects.includes(subject.id)}
+                      onChange={() => toggleSubject(subject.id)}
+                      className="rounded"
+                    />
+                    <span className="text-sm">{subject.name}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+            <p className="text-xs text-slate-500 mt-1">
+              Les spécialités déclarées ici ; l'affectation réelle par classe et son coefficient se font dans la fiche de la classe.
+            </p>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
