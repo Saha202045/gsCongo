@@ -6,6 +6,7 @@ import { Users, Mail, Phone, Edit, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { notify } from "@/lib/notify";
 
 const statusColors = {
   Actif: "bg-emerald-100 text-emerald-700",
@@ -64,7 +65,7 @@ export default function Teachers() {
       setDeleteTeacher(null);
     } catch (error) {
       console.error('Erreur:', error);
-      alert('Erreur lors de la suppression');
+      notify('Erreur lors de la suppression', { variant: 'destructive' });
     }
   };
 

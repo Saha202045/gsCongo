@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { BookMarked } from "lucide-react";
+import { notify } from "@/lib/notify";
 
 export default function SubjectForm({ open, onClose, subject, onSave }) {
   const [formData, setFormData] = useState({
@@ -56,7 +57,7 @@ export default function SubjectForm({ open, onClose, subject, onSave }) {
       onClose();
     } catch (error) {
       console.error('Erreur:', error);
-      alert('Erreur lors de l\'enregistrement: ' + error.message);
+      notify('Erreur lors de l\'enregistrement: ' + error.message, { variant: 'destructive' });
     } finally {
       setLoading(false);
     }
@@ -114,7 +115,7 @@ export default function SubjectForm({ open, onClose, subject, onSave }) {
             <Button
               type="submit"
               disabled={loading}
-              className="bg-gradient-to-r from-[#1e3a5f] to-[#2d5a87]"
+              className="bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-primary-light)]"
             >
               {loading ? "Enregistrement..." : "Enregistrer"}
             </Button>

@@ -7,6 +7,7 @@ import { BookMarked, Clock, Edit, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { notify } from "@/lib/notify";
 
 export default function Subjects() {
   const [showForm, setShowForm] = useState(false);
@@ -78,7 +79,7 @@ export default function Subjects() {
       setDeleteSubject(null);
     } catch (error) {
       console.error('Erreur:', error);
-      alert('Erreur lors de la suppression');
+      notify('Erreur lors de la suppression', { variant: 'destructive' });
     }
   };
 
@@ -127,7 +128,7 @@ export default function Subjects() {
             className="bg-white rounded-2xl border border-slate-100 p-6 hover:shadow-lg transition-shadow"
           >
             <div className="flex items-start justify-between mb-4">
-              <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[#1e3a5f] to-[#2d5a87] flex items-center justify-center">
+              <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[var(--brand-primary)] to-[var(--brand-primary-light)] flex items-center justify-center">
                 <BookMarked className="w-6 h-6 text-white" />
               </div>
               <div className="flex gap-1">

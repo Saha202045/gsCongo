@@ -6,8 +6,11 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Clock, Plus, Trash2, Edit } from "lucide-react";
+import { notify } from "@/lib/notify";
+import { useConfirm } from "@/contexts/ConfirmContext";
 
 export default function PeriodsManager({ open, onClose, onChange }) {
+  const confirm = useConfirm();
   const [periods, setPeriods] = useState([]);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState({ label: "", start_time: "", end_time: "" });
@@ -36,7 +39,7 @@ export default function PeriodsManager({ open, onClose, onChange }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!form.start_time || !form.end_time) {
-      alert("Veuillez renseigner les heures de début et de fin");
+      notify("Veuillez renseigner les heures de début et de fin");
       return;
     }
 
@@ -62,7 +65,7 @@ export default function PeriodsManager({ open, onClose, onChange }) {
       onChange?.();
     } catch (error) {
       console.error('Erreur:', error);
-      alert("Erreur lors de l'enregistrement");
+      notify("Erreur lors de l'enregistrement", { variant: 'destructive' });
     } finally {
       setLoading(false);
     }
@@ -79,7 +82,7 @@ export default function PeriodsManager({ open, onClose, onChange }) {
       return;
     }
 
-    if (!confirm(`Supprimer le créneau "${period.label}" ?`)) return;
+    if (!(await confirm(`Supprimer le créneau "${period.label}" ?`))) return;
 
     try {
       const { error } = await supabase.from('time_periods').delete().eq('id', period.id);
@@ -88,7 +91,7 @@ export default function PeriodsManager({ open, onClose, onChange }) {
       onChange?.();
     } catch (error) {
       console.error('Erreur:', error);
-      alert("Erreur lors de la suppression");
+      notify("Erreur lors de la suppression", { variant: 'destructive' });
     }
   };
 

@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from "react";
 import { supabase } from "@/lib/database";
 import PageHeader from "@/components/common/PageHeader";
-import { 
-  Database, Download, Play, FileText, Filter, Plus, X, 
+import {
+  Database, Download, Play, FileText, Filter, Plus, X,
   Trash2, Save, FolderOpen, Link2, Search, Eye, AlertCircle, Columns
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,8 +12,15 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import { useSettings } from '@/contexts/SettingsContext';
+import { drawPdfHeader, drawPdfFooter, hexToRgb } from "@/lib/pdfBranding";
+import { getTheme } from "@/lib/themes";
+import { notify } from "@/lib/notify";
+import { useConfirm } from "@/contexts/ConfirmContext";
 
 export default function DatabaseQuery() {
+  const { settings } = useSettings();
+  const confirm = useConfirm();
   // États principaux
   const [isLoading, setIsLoading] = useState(false);
   const [allData, setAllData] = useState({});
@@ -411,7 +418,7 @@ export default function DatabaseQuery() {
     setSavedQueries(updated);
     localStorage.setItem('edugestion_saved_queries', JSON.stringify(updated));
     setCurrentQueryName(name);
-    alert(`Requête "${name}" sauvegardée !`);
+    notify(`Requête "${name}" sauvegardée !`);
   };
 
   const loadQuery = (query) => {
@@ -424,8 +431,8 @@ export default function DatabaseQuery() {
     setActiveTab("builder");
   };
 
-  const deleteQuery = (id) => {
-    if (!confirm("Supprimer cette requête ?")) return;
+  const deleteQuery = async (id) => {
+    if (!(await confirm("Supprimer cette requête ?"))) return;
     const updated = savedQueries.filter(q => q.id !== id);
     setSavedQueries(updated);
     localStorage.setItem('edugestion_saved_queries', JSON.stringify(updated));
@@ -445,15 +452,15 @@ export default function DatabaseQuery() {
     if (queryResults.length === 0) return;
 
     const doc = new jsPDF();
-    
-    doc.setFontSize(18);
-    doc.setTextColor(30, 58, 95);
-    doc.text('Résultats de requête', 14, 20);
-    
-    doc.setFontSize(10);
-    doc.setTextColor(100);
-    doc.text(`Date: ${new Date().toLocaleDateString("fr-FR")}`, 14, 28);
-    doc.text(`Résultats: ${queryResults.length} enregistrement(s)`, 14, 34);
+
+    const startY = drawPdfHeader(doc, {
+      title: 'Résultats de requête',
+      subtitleLines: [
+        `Date: ${new Date().toLocaleDateString("fr-FR")}`,
+        `Résultats: ${queryResults.length} enregistrement(s)`
+      ],
+      settings
+    });
 
     const firstItem = queryResults[0];
     const columns = Object.keys(firstItem).slice(0, 8);
@@ -466,15 +473,17 @@ export default function DatabaseQuery() {
       })
     );
 
+    const [themeR, themeG, themeB] = hexToRgb(getTheme(settings?.theme_key).primary);
     doc.autoTable({
-      startY: 42,
+      startY,
       head: [headers],
       body: rows,
       theme: 'grid',
-      headStyles: { fillColor: [30, 58, 95] },
+      headStyles: { fillColor: [themeR, themeG, themeB] },
       styles: { fontSize: 8 }
     });
 
+    drawPdfFooter(doc);
     doc.save(`requete-${Date.now()}.pdf`);
   };
 
@@ -526,7 +535,7 @@ export default function DatabaseQuery() {
             onClick={() => setActiveTab("builder")}
             className={`px-6 py-3 font-medium transition-all ${
               activeTab === "builder"
-                ? "text-[#1e3a5f] border-b-2 border-[#1e3a5f]"
+                ? "text-[var(--brand-primary)] border-b-2 border-[var(--brand-primary)]"
                 : "text-slate-500 hover:text-slate-700"
             }`}
           >
@@ -536,7 +545,7 @@ export default function DatabaseQuery() {
             onClick={() => setActiveTab("saved")}
             className={`px-6 py-3 font-medium transition-all ${
               activeTab === "saved"
-                ? "text-[#1e3a5f] border-b-2 border-[#1e3a5f]"
+                ? "text-[var(--brand-primary)] border-b-2 border-[var(--brand-primary)]"
                 : "text-slate-500 hover:text-slate-700"
             }`}
           >
@@ -572,7 +581,7 @@ export default function DatabaseQuery() {
                   onClick={() => toggleTable(name)}
                   className={`p-4 rounded-xl border-2 transition-all ${
                     selectedTables.includes(name)
-                      ? "border-[#1e3a5f] bg-blue-50 shadow-md"
+                      ? "border-[var(--brand-primary)] bg-blue-50 shadow-md"
                       : "border-slate-200 hover:border-slate-300"
                   }`}
                 >
@@ -612,7 +621,7 @@ export default function DatabaseQuery() {
                 <div className="space-y-3">
                   {joins.map((join, index) => (
                     <div key={join.id} className="flex items-center gap-3 p-4 bg-slate-50 rounded-lg flex-wrap">
-                      <Badge className="bg-[#1e3a5f]">#{index + 1}</Badge>
+                      <Badge className="bg-[var(--brand-primary)]">#{index + 1}</Badge>
                       
                       <Select value={join.table1} onValueChange={(v) => updateJoin(join.id, 'table1', v)}>
                         <SelectTrigger className="w-36">
@@ -855,7 +864,7 @@ export default function DatabaseQuery() {
                   <Button
                     onClick={executeQuery}
                     disabled={isQuerying}
-                    className="bg-gradient-to-r from-[#1e3a5f] to-[#2d5a87]"
+                    className="bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-primary-light)]"
                     size="lg"
                   >
                     <Play className="w-4 h-4 mr-2" />
@@ -933,7 +942,7 @@ export default function DatabaseQuery() {
                 <Download className="w-4 h-4 mr-2" />
                 CSV
               </Button>
-              <Button onClick={exportToPDF} className="bg-gradient-to-r from-[#1e3a5f] to-[#2d5a87]">
+              <Button onClick={exportToPDF} className="bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-primary-light)]">
                 <FileText className="w-4 h-4 mr-2" />
                 PDF
               </Button>

@@ -1,14 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, AlertCircle, Check, Clock } from 'lucide-react';
+import { Bell, AlertCircle, BellRing, BellPlus, Check, Clock, Edit, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { supabase } from "@/lib/database";
 import { useSchoolYear } from '@/contexts/SchoolYearContext';
+import ReminderForm from '@/components/common/ReminderForm';
+import { useConfirm } from '@/contexts/ConfirmContext';
 
 const MAX_VISIBLE = 8;
 const WARNING_WINDOW_DAYS = 30; // ✅ Alerte dès 1 mois avant l'échéance (et au-delà, en retard)
-const REFRESH_INTERVAL_MS = 30 * 60 * 1000; // ✅ Revérifie périodiquement (rappels arrivés à échéance, etc.)
+const REFRESH_INTERVAL_MS = 60 * 1000; // ✅ Revérifie chaque minute pour détecter les rappels à l'heure précise, sans attendre un clic sur la cloche
 const TRIMESTER_FIELDS = [
   { key: 'trimester1_deadline', label: 'Trimestre 1' },
   { key: 'trimester2_deadline', label: 'Trimestre 2' },
@@ -39,19 +41,57 @@ function daysUntil(dateStr) {
   return Math.round((parseLocalDate(dateStr) - today()) / (1000 * 60 * 60 * 24));
 }
 
-function addDays(date, days) {
-  const d = new Date(date);
+function pad(n) {
+  return String(n).padStart(2, '0');
+}
+
+// ✅ "YYYY-MM-DDTHH:mm" en heure locale — comparable directement en chaîne, et
+// dans le même format que les champs <input type="date"/"time"> du formulaire de rappel
+function nowLocalStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function futureDateTime(days, time = '08:00') {
+  const d = new Date();
   d.setDate(d.getDate() + days);
-  return d.toISOString().split('T')[0];
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${time}`;
+}
+
+function formatReminderDateTime(remindAt) {
+  const [datePart, timePart] = remindAt.split('T');
+  return `${parseLocalDate(datePart).toLocaleDateString('fr-FR')} à ${timePart}`;
+}
+
+// ✅ Fait apparaître une vraie notification système (Windows/macOS), pour ne pas dépendre
+// de l'utilisateur qui doit cliquer sur la cloche pour s'apercevoir qu'un rappel est arrivé.
+async function showDesktopNotification(notif) {
+  if (typeof Notification === 'undefined') return;
+  try {
+    if (Notification.permission === 'granted') {
+      new Notification(notif.title, { body: notif.message || '' });
+    } else if (Notification.permission !== 'denied') {
+      const permission = await Notification.requestPermission();
+      if (permission === 'granted') {
+        new Notification(notif.title, { body: notif.message || '' });
+      }
+    }
+  } catch (error) {
+    console.error('Erreur notification système:', error);
+  }
 }
 
 export default function NotificationBell() {
   const { selectedYear } = useSchoolYear();
   const navigate = useNavigate();
+  const confirm = useConfirm();
   const [showDropdown, setShowDropdown] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [snoozeMenuFor, setSnoozeMenuFor] = useState(null);
+  const [showReminderForm, setShowReminderForm] = useState(false);
+  const [editingReminder, setEditingReminder] = useState(null);
+  const seenIdsRef = useRef(null); // null = premier chargement, pas encore de référence
 
   useEffect(() => {
     syncNotifications();
@@ -60,18 +100,20 @@ export default function NotificationBell() {
   }, [selectedYear]);
 
   // ✅ Régénère les notifications de paiement de trimestre non enregistré à partir des données
-  // réelles, puis nettoie celles devenues obsolètes (payé, ou échéance retirée).
+  // réelles, nettoie celles devenues obsolètes, et fusionne avec les rappels personnalisés.
   const syncNotifications = async () => {
     setIsLoading(true);
     try {
-      const [studentsRes, classesRes, paymentsRes, deadlinesRes, existingRes] = await Promise.all([
+      const [studentsRes, classesRes, paymentsRes, deadlinesRes, existingRes, customRes] = await Promise.all([
         supabase.from('students').select('*').eq('school_year', selectedYear).eq('status', 'Actif'),
         supabase.from('classes').select('*'),
         supabase.from('payments').select('*').eq('school_year', selectedYear).eq('payment_type', 'Scolarité'),
         supabase.from('class_payment_deadlines').select('*').eq('school_year', selectedYear),
         // ✅ Tous les statuts (y compris "OK"/lu) : un accusé de réception doit bloquer
         // définitivement la régénération de la même alerte (élève, trimestre).
-        supabase.from('notifications').select('*').eq('school_year', selectedYear).eq('type', 'unpaid_tuition')
+        supabase.from('notifications').select('*').eq('school_year', selectedYear).eq('type', 'unpaid_tuition'),
+        // ✅ Rappels personnalisés : indépendants de l'année scolaire (une date reste une date)
+        supabase.from('notifications').select('*').eq('type', 'custom_reminder').eq('is_read', 0)
       ]);
 
       const students = studentsRes.data || [];
@@ -133,7 +175,7 @@ export default function NotificationBell() {
         ...staleIds.map(id => supabase.from('notifications').delete().eq('id', id))
       ]);
 
-      const { data: finalNotifications } = await supabase
+      const { data: finalTuition } = await supabase
         .from('notifications')
         .select('*')
         .eq('school_year', selectedYear)
@@ -141,14 +183,25 @@ export default function NotificationBell() {
         .eq('is_read', 0)
         .order('created_at', { ascending: false });
 
-      // ✅ Masque celles reportées ("me le rappeler plus tard") tant que la date choisie n'est pas atteinte
-      const todayStr = today().toISOString().split('T')[0];
-      const visible = (finalNotifications || []).filter(n => !n.snoozed_until || n.snoozed_until <= todayStr);
+      // ✅ Masque celles reportées ou programmées ("me le rappeler plus tard" / rappel futur)
+      // tant que la date+heure choisie n'est pas atteinte
+      const nowStr = nowLocalStr();
+      const visibleTuition = (finalTuition || []).filter(n => !n.remind_at || n.remind_at <= nowStr);
+      const visibleCustom = (customRes.data || []).filter(n => !n.remind_at || n.remind_at <= nowStr);
 
-      // ✅ Tri : les retards ("high") d'abord
-      visible.sort((a, b) => (a.priority === b.priority ? 0 : a.priority === 'high' ? -1 : 1));
+      const merged = [...visibleTuition, ...visibleCustom];
+      merged.sort((a, b) => (a.priority === b.priority ? 0 : a.priority === 'high' ? -1 : 1));
 
-      setNotifications(visible);
+      // ✅ Alerte système uniquement pour les notifications qui viennent d'apparaître
+      // (pas au tout premier chargement, sinon toutes les alertes déjà en attente ressurgiraient à chaque ouverture de l'app)
+      if (seenIdsRef.current) {
+        merged
+          .filter(n => !seenIdsRef.current.has(n.id))
+          .forEach(n => showDesktopNotification(n));
+      }
+      seenIdsRef.current = new Set(merged.map(n => n.id));
+
+      setNotifications(merged);
     } catch (error) {
       console.error('Erreur synchronisation notifications:', error);
     } finally {
@@ -170,17 +223,45 @@ export default function NotificationBell() {
     e.stopPropagation();
     setSnoozeMenuFor(null);
     try {
-      const snoozedUntil = addDays(today(), days);
-      await supabase.from('notifications').update({ snoozed_until: snoozedUntil }).eq('id', id);
+      const remindAt = futureDateTime(days);
+      await supabase.from('notifications').update({ remind_at: remindAt }).eq('id', id);
       setNotifications(prev => prev.filter(n => n.id !== id));
     } catch (error) {
       console.error('Erreur:', error);
     }
   };
 
-  const goToPayments = () => {
-    setShowDropdown(false);
-    navigate('/payments');
+  const deleteReminder = async (e, id) => {
+    e.stopPropagation();
+    if (!(await confirm("Supprimer ce rappel ?"))) return;
+    try {
+      await supabase.from('notifications').delete().eq('id', id);
+      setNotifications(prev => prev.filter(n => n.id !== id));
+    } catch (error) {
+      console.error('Erreur:', error);
+    }
+  };
+
+  const openNewReminder = (e) => {
+    e.stopPropagation();
+    setEditingReminder(null);
+    setShowReminderForm(true);
+  };
+
+  const openEditReminder = (e, notif) => {
+    e.stopPropagation();
+    setEditingReminder(notif);
+    setShowReminderForm(true);
+  };
+
+  const handleNotificationClick = (notif) => {
+    if (notif.type === 'custom_reminder') {
+      setEditingReminder(notif);
+      setShowReminderForm(true);
+    } else {
+      setShowDropdown(false);
+      navigate('/payments');
+    }
   };
 
   const toggleDropdown = () => {
@@ -215,9 +296,15 @@ export default function NotificationBell() {
           />
 
           <div className="absolute right-0 mt-2 w-96 bg-white rounded-lg shadow-lg border border-slate-200 z-20">
-            <div className="p-4 border-b border-slate-200">
-              <h3 className="font-semibold text-slate-800">Notifications</h3>
-              <p className="text-xs text-slate-500">Paiements de trimestre en attente • {selectedYear}</p>
+            <div className="p-4 border-b border-slate-200 flex items-center justify-between">
+              <div>
+                <h3 className="font-semibold text-slate-800">Notifications</h3>
+                <p className="text-xs text-slate-500">Paiements & rappels • {selectedYear}</p>
+              </div>
+              <Button size="sm" variant="outline" className="h-8 text-xs" onClick={openNewReminder}>
+                <BellPlus className="w-3.5 h-3.5 mr-1" />
+                Nouveau rappel
+              </Button>
             </div>
 
             <div className="max-h-96 overflow-y-auto">
@@ -227,77 +314,96 @@ export default function NotificationBell() {
                 <div className="p-8 text-center text-slate-500">
                   <Bell className="w-12 h-12 mx-auto mb-2 text-slate-300" />
                   <p>Aucune notification</p>
-                  <p className="text-xs mt-1">Aucune échéance proche ou dépassée</p>
+                  <p className="text-xs mt-1">Aucune échéance ni rappel en attente</p>
                 </div>
               ) : (
-                notifications.slice(0, MAX_VISIBLE).map(notif => (
-                  <div
-                    key={notif.id}
-                    className="border-b border-slate-100"
-                  >
-                    <div
-                      onClick={goToPayments}
-                      className="w-full text-left p-4 hover:bg-slate-50 transition-colors flex items-start gap-3 cursor-pointer"
-                    >
-                      <AlertCircle className={`w-4 h-4 mt-0.5 flex-shrink-0 ${notif.priority === 'high' ? 'text-red-500' : 'text-amber-500'}`} />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-slate-800">{notif.title}</p>
-                        <p className="text-xs text-slate-500 mt-0.5">{notif.message}</p>
+                notifications.slice(0, MAX_VISIBLE).map(notif => {
+                  const isCustom = notif.type === 'custom_reminder';
+                  return (
+                    <div key={notif.id} className="border-b border-slate-100">
+                      <div
+                        onClick={() => handleNotificationClick(notif)}
+                        className="w-full text-left p-4 hover:bg-slate-50 transition-colors flex items-start gap-3 cursor-pointer"
+                      >
+                        {isCustom ? (
+                          <BellRing className="w-4 h-4 mt-0.5 flex-shrink-0 text-[var(--brand-primary)]" />
+                        ) : (
+                          <AlertCircle className={`w-4 h-4 mt-0.5 flex-shrink-0 ${notif.priority === 'high' ? 'text-red-500' : 'text-amber-500'}`} />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-medium text-slate-800">{notif.title}</p>
+                          {notif.message && <p className="text-xs text-slate-500 mt-0.5">{notif.message}</p>}
+                          {isCustom && notif.remind_at && (
+                            <p className="text-[11px] text-slate-400 mt-0.5">Prévu le {formatReminderDateTime(notif.remind_at)}</p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="px-4 pb-3 flex flex-wrap items-center gap-2 relative">
+                        <Button size="sm" variant="outline" className="h-7 text-xs" onClick={(e) => acknowledge(e, notif.id)}>
+                          <Check className="w-3 h-3 mr-1" />
+                          OK
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7 text-xs"
+                          onClick={(e) => { e.stopPropagation(); setSnoozeMenuFor(snoozeMenuFor === notif.id ? null : notif.id); }}
+                        >
+                          <Clock className="w-3 h-3 mr-1" />
+                          Me le rappeler...
+                        </Button>
+                        {isCustom && (
+                          <>
+                            <Button size="sm" variant="outline" className="h-7 text-xs" onClick={(e) => openEditReminder(e, notif)}>
+                              <Edit className="w-3 h-3 mr-1" />
+                              Modifier
+                            </Button>
+                            <Button size="sm" variant="ghost" className="h-7 text-xs text-red-500 hover:text-red-700" onClick={(e) => deleteReminder(e, notif.id)}>
+                              <Trash2 className="w-3 h-3 mr-1" />
+                              Supprimer
+                            </Button>
+                          </>
+                        )}
+
+                        {snoozeMenuFor === notif.id && (
+                          <div
+                            className="absolute left-4 bottom-full mb-1 bg-white border border-slate-200 rounded-lg shadow-lg z-30 py-1 w-40"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {SNOOZE_PRESETS.map(preset => (
+                              <button
+                                key={preset.days}
+                                onClick={(e) => snooze(e, notif.id, preset.days)}
+                                className="w-full text-left px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-50"
+                              >
+                                Dans {preset.label}
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </div>
-
-                    <div className="px-4 pb-3 flex items-center gap-2 relative">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-7 text-xs"
-                        onClick={(e) => acknowledge(e, notif.id)}
-                      >
-                        <Check className="w-3 h-3 mr-1" />
-                        OK
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-7 text-xs"
-                        onClick={(e) => { e.stopPropagation(); setSnoozeMenuFor(snoozeMenuFor === notif.id ? null : notif.id); }}
-                      >
-                        <Clock className="w-3 h-3 mr-1" />
-                        Me le rappeler...
-                      </Button>
-
-                      {snoozeMenuFor === notif.id && (
-                        <div
-                          className="absolute left-4 bottom-full mb-1 bg-white border border-slate-200 rounded-lg shadow-lg z-30 py-1 w-40"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          {SNOOZE_PRESETS.map(preset => (
-                            <button
-                              key={preset.days}
-                              onClick={(e) => snooze(e, notif.id, preset.days)}
-                              className="w-full text-left px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-50"
-                            >
-                              Dans {preset.label}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
 
             {count > MAX_VISIBLE && (
               <div className="p-3 border-t border-slate-200 text-center">
-                <button onClick={goToPayments} className="text-sm text-[#1e3a5f] hover:underline">
-                  +{count - MAX_VISIBLE} autre{count - MAX_VISIBLE > 1 ? "s" : ""} — voir tous les paiements
-                </button>
+                <p className="text-xs text-slate-400">+{count - MAX_VISIBLE} autre{count - MAX_VISIBLE > 1 ? "s" : ""}</p>
               </div>
             )}
           </div>
         </>
       )}
+
+      <ReminderForm
+        open={showReminderForm}
+        onClose={() => setShowReminderForm(false)}
+        reminder={editingReminder}
+        onSave={syncNotifications}
+      />
     </div>
   );
 }

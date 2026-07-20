@@ -8,6 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { BookOpen, Plus, Trash2, BookMarked } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { notify } from "@/lib/notify";
+import { useConfirm } from "@/contexts/ConfirmContext";
 
 const levels = [
   "Maternelle", "CP", "CE1", "CE2", "CM1", "CM2",
@@ -19,6 +21,7 @@ const sections = ["A", "B", "C", "D", "E"];
 
 export default function ClassForm({ open, onClose, classData, onSave }) {
   const { selectedYear } = useSchoolYear();
+  const confirm = useConfirm();
   
   const [formData, setFormData] = useState({
     name: "",
@@ -153,13 +156,13 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
 
   const addSubject = () => {
     if (!newSubject.subject_id || !newSubject.coefficient) {
-      alert("Veuillez sélectionner une matière et renseigner son coefficient");
+      notify("Veuillez sélectionner une matière et renseigner son coefficient");
       return;
     }
 
     // ✅ Vérifier si la matière est déjà affectée à cette classe
     if (subjects.find(s => s.subject_id === newSubject.subject_id)) {
-      alert("Cette matière est déjà affectée à cette classe !");
+      notify("Cette matière est déjà affectée à cette classe !");
       return;
     }
 
@@ -189,7 +192,7 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
       setSubjects(subjects.filter(s => s.id !== subject.id));
     } else {
       // ✅ Affectation existante - supprimer le lien classe/matière (le catalogue n'est pas touché)
-      if (!confirm(`Retirer "${subject.name}" de cette classe ? Les notes déjà enregistrées seront conservées.`)) {
+      if (!(await confirm(`Retirer "${subject.name}" de cette classe ? Les notes déjà enregistrées seront conservées.`))) {
         return;
       }
 
@@ -204,7 +207,7 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
         setSubjects(subjects.filter(s => s.id !== subject.id));
       } catch (error) {
         console.error('Erreur:', error);
-        alert('Erreur lors du retrait de la matière');
+        notify('Erreur lors du retrait de la matière', { variant: 'destructive' });
       }
     }
   };
@@ -227,7 +230,7 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
 
         if (existingClass) {
           const sectionText = sectionValue ? ` section ${sectionValue}` : ' (sans section)';
-          alert(`❌ Une classe "${formData.level}${sectionText}" existe déjà !\n\nClasse existante : ${existingClass.name}`);
+          notify(`❌ Une classe "${formData.level}${sectionText}" existe déjà !\n\nClasse existante : ${existingClass.name}`, { variant: 'destructive' });
           setLoading(false);
           return;
         }
@@ -242,7 +245,7 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
 
         if (existingClass) {
           const sectionText = sectionValue ? ` section ${sectionValue}` : ' (sans section)';
-          alert(`❌ Une classe "${formData.level}${sectionText}" existe déjà !\n\nClasse existante : ${existingClass.name}`);
+          notify(`❌ Une classe "${formData.level}${sectionText}" existe déjà !\n\nClasse existante : ${existingClass.name}`, { variant: 'destructive' });
           setLoading(false);
           return;
         }
@@ -327,13 +330,13 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
       console.error('Erreur:', error);
 
       if (error.message?.includes('idx_unique_class_subject_year') || error.message?.includes('class_subjects')) {
-        alert('❌ Cette matière est déjà affectée à cette classe pour cette année scolaire.');
+        notify('❌ Cette matière est déjà affectée à cette classe pour cette année scolaire.', { variant: 'destructive' });
       } else if (error.message?.includes('unique_class_level_section')) {
-        alert('❌ Une classe avec ce niveau et cette section existe déjà dans la base de données !');
+        notify('❌ Une classe avec ce niveau et cette section existe déjà dans la base de données !', { variant: 'destructive' });
       } else if (error.code === '23505') {
-        alert('❌ Cette classe existe déjà dans la base de données !');
+        notify('❌ Cette classe existe déjà dans la base de données !', { variant: 'destructive' });
       } else {
-        alert('Erreur lors de l\'enregistrement: ' + error.message);
+        notify('Erreur lors de l\'enregistrement: ' + error.message, { variant: 'destructive' });
       }
     } finally {
       setLoading(false);
@@ -373,7 +376,7 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
             onClick={() => setActiveTab("info")}
             className={`px-4 py-2 font-medium transition-colors ${
               activeTab === "info"
-                ? "text-[#1e3a5f] border-b-2 border-[#1e3a5f]"
+                ? "text-[var(--brand-primary)] border-b-2 border-[var(--brand-primary)]"
                 : "text-slate-500 hover:text-slate-700"
             }`}
           >
@@ -384,7 +387,7 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
             onClick={() => setActiveTab("subjects")}
             className={`px-4 py-2 font-medium transition-colors flex items-center gap-2 ${
               activeTab === "subjects"
-                ? "text-[#1e3a5f] border-b-2 border-[#1e3a5f]"
+                ? "text-[var(--brand-primary)] border-b-2 border-[var(--brand-primary)]"
                 : "text-slate-500 hover:text-slate-700"
             }`}
           >
@@ -723,7 +726,7 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
             <Button 
               type="submit" 
               disabled={loading}
-              className="bg-gradient-to-r from-[#1e3a5f] to-[#2d5a87]"
+              className="bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-primary-light)]"
             >
               {loading ? "Enregistrement..." : "Enregistrer"}
             </Button>

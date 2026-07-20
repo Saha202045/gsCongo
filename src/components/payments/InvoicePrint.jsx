@@ -2,8 +2,12 @@ import React from "react";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 import { School } from "lucide-react";
+import { useSettings } from '@/contexts/SettingsContext';
 
 export default function InvoicePrint({ payment, student, classData, totalPaid, balance, onClose }) {
+  const { settings } = useSettings();
+  const schoolName = settings.school_name || "EduGestion";
+
   const printInvoice = () => {
     window.print();
   };
@@ -34,19 +38,22 @@ export default function InvoicePrint({ payment, student, classData, totalPaid, b
 
       <div id="invoice-print" className="bg-white p-8 rounded-lg border border-slate-200">
         {/* En-tête */}
-        <div className="flex items-start justify-between mb-8 pb-6 border-b-2 border-[#1e3a5f]">
+        <div className="flex items-start justify-between mb-8 pb-6 border-b-2 border-[var(--brand-primary)]">
           <div className="flex items-center gap-3">
-            <div className="w-16 h-16 rounded-xl bg-gradient-to-br from-[#1e3a5f] to-[#2d5a87] flex items-center justify-center">
-              <School className="w-8 h-8 text-white" />
-            </div>
+            {settings.logo_url ? (
+              <img src={settings.logo_url} alt="Logo" className="w-16 h-16 rounded-xl object-cover flex-shrink-0" />
+            ) : (
+              <div className="w-16 h-16 rounded-xl bg-gradient-to-br from-[var(--brand-primary)] to-[var(--brand-primary-light)] flex items-center justify-center flex-shrink-0">
+                <School className="w-8 h-8 text-white" />
+              </div>
+            )}
             <div>
-              <h1 className="text-2xl font-bold text-slate-800">EduGestion</h1>
-              <p className="text-sm text-slate-600">École d'Excellence</p>
-              <p className="text-xs text-slate-500">Tel: +XXX XX XX XX XX</p>
+              <h1 className="text-2xl font-bold text-slate-800">{schoolName}</h1>
+              {!settings.school_name && <p className="text-sm text-slate-600">École d'Excellence</p>}
             </div>
           </div>
           <div className="text-right">
-            <h2 className="text-xl font-bold text-[#1e3a5f] mb-2">REÇU DE PAIEMENT</h2>
+            <h2 className="text-xl font-bold text-[var(--brand-primary)] mb-2">REÇU DE PAIEMENT</h2>
             <p className="text-sm text-slate-600">N° {payment?.receipt_number}</p>
             <p className="text-sm text-slate-600">
               {payment?.payment_date && format(new Date(payment.payment_date), "dd MMMM yyyy", { locale: fr })}
@@ -127,7 +134,7 @@ export default function InvoicePrint({ payment, student, classData, totalPaid, b
                 <td className="border border-slate-200 px-4 py-3 text-right font-bold text-slate-800">
                   TOTAL
                 </td>
-                <td className="border border-slate-200 px-4 py-3 text-right font-bold text-lg text-[#1e3a5f]">
+                <td className="border border-slate-200 px-4 py-3 text-right font-bold text-lg text-[var(--brand-primary)]">
                   {payment?.amount?.toLocaleString()} FCFA
                 </td>
               </tr>
@@ -174,12 +181,16 @@ export default function InvoicePrint({ payment, student, classData, totalPaid, b
             <p className="text-sm font-medium text-slate-700">Signature et Cachet</p>
           </div>
         </div>
+
+        {settings.school_name && (
+          <p className="text-[10px] text-slate-400 text-center mt-6">Généré par EduGestion</p>
+        )}
       </div>
 
       <div className="mt-6 text-center no-print">
         <button
           onClick={printInvoice}
-          className="px-6 py-3 bg-gradient-to-r from-[#1e3a5f] to-[#2d5a87] text-white rounded-lg font-medium hover:shadow-lg transition-shadow"
+          className="px-6 py-3 bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-primary-light)] text-white rounded-lg font-medium hover:shadow-lg transition-shadow"
         >
           🖨️ Imprimer le reçu
         </button>

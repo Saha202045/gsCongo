@@ -19,13 +19,16 @@ import {
   ChevronLeft,
   ChevronRight,
   BookMarked,
-  CalendarClock
+  CalendarClock,
+  SlidersHorizontal
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { SchoolYearSelector } from "@/components/common/SchoolYearFilter";
 import NotificationBell from "@/components/common/NotificationBell";
 import { useAuth } from '@/contexts/AuthContext';
+import { notify } from "@/lib/notify";
+import { useSettings } from '@/contexts/SettingsContext';
 
 const createPageUrl = (pageName) => {
   const routes = {
@@ -44,6 +47,7 @@ const createPageUrl = (pageName) => {
     Payroll: "/payroll",
     //ChatbotSaha: "/chatbot-saha",
     //Archives: "/archives"
+    SettingsPage: "/settings"
   };
   return routes[pageName] || "/";
 };
@@ -59,10 +63,12 @@ const menuItems = [
   { name: "Bulletins", icon: Receipt, page: "ReportCards" },
   { name: "Paiements", icon: CreditCard, page: "Payments" },
   { name: "Requêteur", icon: Settings, page: "DatabaseQuery" },
+  { name: "Paramètres", icon: SlidersHorizontal, page: "SettingsPage" },
 ];
 
 export default function Layout({ children }) {
   const { user, signOut } = useAuth();
+  const { settings } = useSettings();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [loading, setLoading] = useState(false); // ✅ Ajout du useState manquant
@@ -75,7 +81,7 @@ export default function Layout({ children }) {
       await signOut();
     } catch (error) {
       console.error('Erreur lors de la déconnexion:', error);
-      alert('Erreur lors de la déconnexion');
+      notify('Erreur lors de la déconnexion', { variant: 'destructive' });
     } finally {
       setLoading(false);
     }
@@ -91,7 +97,7 @@ export default function Layout({ children }) {
       {/* Mobile header */}
       <div className="lg:hidden fixed top-0 left-0 right-0 h-16 bg-white border-b border-slate-200 z-50 flex items-center justify-between px-4">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#1e3a5f] to-[#2d5a87] flex items-center justify-center">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[var(--brand-primary)] to-[var(--brand-primary-light)] flex items-center justify-center">
             <School className="w-5 h-5 text-white" />
           </div>
           <span className="font-semibold text-slate-800">EduGestion</span>
@@ -120,21 +126,29 @@ export default function Layout({ children }) {
         )}
       >
         {/* Logo - FIXE en haut */}
-        <div className="h-20 flex items-center justify-between px-6 border-b border-slate-100 flex-shrink-0">
+        <div className="min-h-20 flex items-center justify-between px-6 py-3 border-b border-slate-100 flex-shrink-0">
           {!sidebarCollapsed && (
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[#1e3a5f] to-[#2d5a87] flex items-center justify-center shadow-lg shadow-blue-900/20">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[var(--brand-primary)] to-[var(--brand-primary-light)] flex items-center justify-center shadow-lg shadow-blue-900/20 flex-shrink-0">
                 <School className="w-6 h-6 text-white" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <h1 className="font-bold text-lg text-slate-800">EduGestion</h1>
                 <p className="text-xs text-slate-500">Gestion Scolaire</p>
+                {settings.school_name && (
+                  <div className="flex items-center gap-1.5 mt-1">
+                    {settings.logo_url && (
+                      <img src={settings.logo_url} alt="" className="w-4 h-4 rounded object-cover flex-shrink-0" />
+                    )}
+                    <p className="text-[11px] text-slate-400 truncate">{settings.school_name}</p>
+                  </div>
+                )}
               </div>
             </div>
           )}
           
           {sidebarCollapsed && (
-            <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[#1e3a5f] to-[#2d5a87] flex items-center justify-center shadow-lg shadow-blue-900/20 mx-auto">
+            <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[var(--brand-primary)] to-[var(--brand-primary-light)] flex items-center justify-center shadow-lg shadow-blue-900/20 mx-auto">
               <School className="w-6 h-6 text-white" />
             </div>
           )}
@@ -171,7 +185,7 @@ export default function Layout({ children }) {
                 className={cn(
                   "flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200",
                   isActive
-                    ? "bg-gradient-to-r from-[#1e3a5f] to-[#2d5a87] text-white shadow-lg shadow-blue-900/20"
+                    ? "bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-primary-light)] text-white shadow-lg shadow-blue-900/20"
                     : "text-slate-600 hover:bg-slate-100",
                   sidebarCollapsed && "lg:justify-center lg:px-2"
                 )}
@@ -189,7 +203,7 @@ export default function Layout({ children }) {
           <div className="flex-shrink-0 p-4 border-t border-slate-100">
             {!sidebarCollapsed ? (
               <div className="flex items-center gap-3 p-3 rounded-xl bg-slate-50">
-                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#d4a574] to-[#c49464] flex items-center justify-center text-white font-semibold">
+                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[var(--brand-accent)] to-[var(--brand-accent-dark)] flex items-center justify-center text-white font-semibold">
                   {userInitial}
                 </div>
                 <div className="flex-1 min-w-0">
@@ -209,7 +223,7 @@ export default function Layout({ children }) {
               </div>
             ) : (
               <div className="flex flex-col items-center gap-2">
-                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#d4a574] to-[#c49464] flex items-center justify-center text-white font-semibold">
+                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[var(--brand-accent)] to-[var(--brand-accent-dark)] flex items-center justify-center text-white font-semibold">
                   {userInitial}
                 </div>
                 <Button 

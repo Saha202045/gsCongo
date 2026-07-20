@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { supabase } from "@/lib/database";
 import { useSchoolYear } from '@/contexts/SchoolYearContext';
+import { useSettings } from '@/contexts/SettingsContext';
 import PageHeader from "@/components/common/PageHeader";
 import { Receipt, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,10 +9,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Card } from "@/components/ui/card";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
+import { drawPdfHeader, drawPdfFooter, hexToRgb } from "@/lib/pdfBranding";
+import { getTheme } from "@/lib/themes";
 
 export default function ReportCards() {
   const { selectedYear } = useSchoolYear();
-  
+  const { settings } = useSettings();
+
   const [selectedClass, setSelectedClass] = useState("");
   const [selectedTrimester, setSelectedTrimester] = useState("Trimestre 1");
   const [selectedStudent, setSelectedStudent] = useState("");
@@ -187,20 +191,13 @@ export default function ReportCards() {
 
     const doc = new jsPDF();
     const pageWidth = doc.internal.pageSize.getWidth();
-    
-    // En-tête avec fond bleu
-    doc.setFillColor(30, 58, 95);
-    doc.rect(0, 0, pageWidth, 25, 'F');
-    
-    doc.setFontSize(20);
-    doc.setTextColor(255, 255, 255);
-    doc.setFont(undefined, 'bold');
-    doc.text("BULLETIN SCOLAIRE", pageWidth / 2, 15, { align: "center" });
-    
-    doc.setFontSize(10);
-    doc.setFont(undefined, 'normal');
-    doc.text(`${selectedTrimester} - Année ${selectedYear}`, pageWidth / 2, 21, { align: "center" });
-    
+
+    drawPdfHeader(doc, {
+      title: "BULLETIN SCOLAIRE",
+      subtitleLines: [`${selectedTrimester} - Année ${selectedYear}`],
+      settings
+    });
+
     // Informations élève + moyenne (côte à côte)
     doc.setFontSize(9);
     doc.setTextColor(0);
@@ -222,7 +219,8 @@ export default function ReportCards() {
     doc.text(classes.find(c => c.id === selectedClass)?.name || "-", 35, 42);
     
     // Colonne droite - Moyenne générale (encadré)
-    doc.setFillColor(30, 58, 95);
+    const [themeR, themeG, themeB] = hexToRgb(getTheme(settings?.theme_key).primary);
+    doc.setFillColor(themeR, themeG, themeB);
     doc.rect(130, 28, 65, 18, 'F');
     
     doc.setTextColor(255, 255, 255);
@@ -273,7 +271,7 @@ export default function ReportCards() {
         halign: 'center'
       },
       footStyles: {
-        fillColor: [30, 58, 95],
+        fillColor: [themeR, themeG, themeB],
         textColor: [255, 255, 255],
         fontSize: 8,
         fontStyle: 'bold'
@@ -332,6 +330,8 @@ export default function ReportCards() {
       { align: "center" }
     );
     
+    drawPdfFooter(doc);
+
     // Télécharger
     const fileName = `bulletin-${report.student.last_name}-${selectedTrimester.replace(' ', '')}-${selectedYear}.pdf`;
     doc.save(fileName);
@@ -405,7 +405,7 @@ export default function ReportCards() {
           <div className="mb-4">
             <Button 
               onClick={generateBulletinPDF}
-              className="bg-gradient-to-r from-[#1e3a5f] to-[#2d5a87]"
+              className="bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-primary-light)]"
             >
               <Download className="w-4 h-4 mr-2" />
               Télécharger le bulletin (PDF)
@@ -414,8 +414,8 @@ export default function ReportCards() {
 
           {/* Aperçu du bulletin */}
           <Card className="p-8 bg-white">
-            <div className="text-center mb-6 pb-4 border-b-2 border-[#1e3a5f]">
-              <h1 className="text-2xl font-bold text-[#1e3a5f] mb-1">BULLETIN SCOLAIRE</h1>
+            <div className="text-center mb-6 pb-4 border-b-2 border-[var(--brand-primary)]">
+              <h1 className="text-2xl font-bold text-[var(--brand-primary)] mb-1">BULLETIN SCOLAIRE</h1>
               <p className="text-sm text-slate-600">{selectedTrimester} - Année {selectedYear}</p>
             </div>
 
@@ -426,7 +426,7 @@ export default function ReportCards() {
                 <p><strong>Classe:</strong> {classes.find(c => c.id === selectedClass)?.name}</p>
               </div>
               <div className="text-right">
-                <div className="inline-block bg-[#1e3a5f] text-white px-4 py-2 rounded">
+                <div className="inline-block bg-[var(--brand-primary)] text-white px-4 py-2 rounded">
                   <p className="text-xs opacity-90">Moyenne Générale</p>
                   <p className="text-3xl font-bold">{report.generalAverage}/20</p>
                   <p className="text-xs">Rang: {report.classRank.rank}/{report.classRank.total}</p>
@@ -469,7 +469,7 @@ export default function ReportCards() {
                     <td className="border border-slate-300 px-2 py-1 text-center font-bold bg-slate-50">{r.average}</td>
                   </tr>
                 ))}
-                <tr className="bg-[#1e3a5f] text-white font-bold">
+                <tr className="bg-[var(--brand-primary)] text-white font-bold">
                   <td className="border border-slate-300 px-2 py-1" colSpan="2">MOYENNE GÉNÉRALE</td>
                   <td className="border border-slate-300 px-1 py-1 text-center" colSpan="7">
                     Total Coef: {report.totalCoef}

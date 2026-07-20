@@ -12,6 +12,9 @@ import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
+import { useSettings } from '@/contexts/SettingsContext';
+import { drawPdfHeader, drawPdfFooter, hexToRgb } from "@/lib/pdfBranding";
+import { getTheme } from "@/lib/themes";
 
 // ✅ Fonction pour formater les nombres correctement
 const formatAmount = (amount) => {
@@ -24,6 +27,7 @@ const formatAmount = (amount) => {
 
 export default function StudentPaymentHistory() {
   const { selectedYear } = useSchoolYear();
+  const { settings } = useSettings();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const studentId = searchParams.get("studentId");
@@ -82,32 +86,27 @@ export default function StudentPaymentHistory() {
   // ✅ Génération PDF pour un paiement individuel
   const generatePaymentPDF = (payment) => {
     const doc = new jsPDF();
-    
-    // En-tête élégant
-    doc.setFillColor(30, 58, 95);
-    doc.rect(0, 0, 210, 35, 'F');
-    
-    doc.setFontSize(28);
-    doc.setTextColor(255, 255, 255);
-    doc.text("REÇU DE PAIEMENT", doc.internal.pageSize.getWidth() / 2, 22, { align: "center" });
-    
-    // Numéro de reçu
-    doc.setFontSize(10);
-    doc.text(`N° ${payment.receipt_number || 'N/A'}`, doc.internal.pageSize.getWidth() / 2, 30, { align: "center" });
-    
+    const [r, g, b] = hexToRgb(getTheme(settings?.theme_key).primary);
+
+    drawPdfHeader(doc, {
+      title: "REÇU DE PAIEMENT",
+      subtitleLines: [`N° ${payment.receipt_number || 'N/A'}`],
+      settings
+    });
+
     // Date du reçu
     doc.setFontSize(11);
     doc.setTextColor(0);
     const dateStr = new Date(payment.payment_date).toLocaleDateString("fr-FR");
     doc.text(`Date: ${dateStr}`, 20, 45);
     doc.text(`Année scolaire: ${payment.school_year || selectedYear}`, 130, 45);
-    
+
     // Informations élève
     doc.setFillColor(240, 240, 240);
     doc.rect(20, 55, 170, 35, 'F');
-    
+
     doc.setFontSize(12);
-    doc.setTextColor(30, 58, 95);
+    doc.setTextColor(r, g, b);
     doc.setFont(undefined, 'bold');
     doc.text("INFORMATIONS DE L'ÉLÈVE", 25, 63);
     
@@ -121,7 +120,7 @@ export default function StudentPaymentHistory() {
     
     // Détails du paiement
     doc.setFontSize(12);
-    doc.setTextColor(30, 58, 95);
+    doc.setTextColor(r, g, b);
     doc.setFont(undefined, 'bold');
     doc.text("DÉTAILS DU PAIEMENT", 20, 102);
     
@@ -136,7 +135,7 @@ export default function StudentPaymentHistory() {
       startY: 107,
       body: paymentData,
       theme: 'striped',
-      headStyles: { fillColor: [30, 58, 95] },
+      headStyles: { fillColor: [r, g, b] },
       columnStyles: {
         0: { fontStyle: 'bold', cellWidth: 60, fillColor: [245, 245, 245] },
         1: { cellWidth: 'auto' }
@@ -180,12 +179,12 @@ export default function StudentPaymentHistory() {
     currentY += 10;
     
     // Encadré pour le résumé
-    doc.setDrawColor(30, 58, 95);
+    doc.setDrawColor(r, g, b);
     doc.setLineWidth(0.5);
     doc.rect(20, currentY, 170, 35);
-    
+
     // En-tête du résumé
-    doc.setFillColor(30, 58, 95);
+    doc.setFillColor(r, g, b);
     doc.rect(20, currentY, 170, 8, 'F');
     doc.setFontSize(11);
     doc.setTextColor(255, 255, 255);
@@ -239,12 +238,14 @@ export default function StudentPaymentHistory() {
       doc.internal.pageSize.getHeight() - 10,
       { align: "center" }
     );
-    
+
     // Ligne de sécurité en bas
-    doc.setDrawColor(30, 58, 95);
+    doc.setDrawColor(r, g, b);
     doc.setLineWidth(1);
     doc.line(20, doc.internal.pageSize.getHeight() - 20, 190, doc.internal.pageSize.getHeight() - 20);
-    
+
+    drawPdfFooter(doc);
+
     // Télécharger
     const fileName = `recu-${student.last_name}-${payment.receipt_number || payment.id}.pdf`;
     doc.save(fileName);
@@ -324,7 +325,7 @@ export default function StudentPaymentHistory() {
                 className="w-16 h-16 rounded-full object-cover" 
               />
             ) : (
-              <div className="w-16 h-16 rounded-full bg-gradient-to-br from-[#1e3a5f] to-[#2d5a87] flex items-center justify-center text-white font-bold text-xl">
+              <div className="w-16 h-16 rounded-full bg-gradient-to-br from-[var(--brand-primary)] to-[var(--brand-primary-light)] flex items-center justify-center text-white font-bold text-xl">
                 {student.first_name?.[0]}{student.last_name?.[0]}
               </div>
             )}

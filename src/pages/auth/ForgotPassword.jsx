@@ -38,7 +38,7 @@ export default function ForgotPassword() {
       <div className="w-full max-w-md">
         <div className="bg-white rounded-2xl shadow-xl p-8">
           <div className="text-center mb-8">
-            <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-[#1e3a5f] to-[#2d5a87] mb-4">
+            <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-[var(--brand-primary)] to-[var(--brand-primary-light)] mb-4">
               <GraduationCap className="w-8 h-8 text-white" />
             </div>
             <h1 className="text-2xl font-bold text-slate-800 mb-2">Mot de passe oublié ?</h1>
@@ -57,7 +57,7 @@ export default function ForgotPassword() {
                 Consultez votre boîte mail pour réinitialiser votre mot de passe.
               </p>
               <Link to="/login">
-                <Button className="w-full bg-gradient-to-r from-[#1e3a5f] to-[#2d5a87]">
+                <Button className="w-full bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-primary-light)]">
                   Retour à la connexion
                 </Button>
               </Link>
@@ -93,7 +93,7 @@ export default function ForgotPassword() {
                 <Button
                   type="submit"
                   disabled={loading}
-                  className="w-full h-12 bg-gradient-to-r from-[#1e3a5f] to-[#2d5a87] hover:from-[#2d5a87] hover:to-[#1e3a5f] text-white font-semibold transition-all"
+                  className="w-full h-12 bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-primary-light)] hover:from-[var(--brand-primary-light)] hover:to-[var(--brand-primary)] text-white font-semibold transition-all"
                 >
                   {loading ? (
                     <>
@@ -108,7 +108,7 @@ export default function ForgotPassword() {
 
               <Link
                 to="/login"
-                className="flex items-center justify-center gap-2 mt-6 text-slate-600 hover:text-[#1e3a5f] transition-colors"
+                className="flex items-center justify-center gap-2 mt-6 text-slate-600 hover:text-[var(--brand-primary)] transition-colors"
               >
                 <ArrowLeft className="w-4 h-4" />
                 Retour à la connexion

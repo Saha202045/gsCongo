@@ -192,7 +192,7 @@ export default function FinancialReport() {
           </SelectContent>
         </Select>
 
-        <Button onClick={exportPDF} className="ml-auto bg-gradient-to-r from-[#1e3a5f] to-[#2d5a87]">
+        <Button onClick={exportPDF} className="ml-auto bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-primary-light)]">
           <Download className="w-4 h-4 mr-2" />
           Exporter en PDF
         </Button>

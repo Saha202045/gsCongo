@@ -212,7 +212,7 @@ Pouvez-vous reformuler votre question ?`;
                 <div
                   className={`max-w-[80%] rounded-2xl px-4 py-3 ${
                     message.role === "user"
-                      ? "bg-gradient-to-r from-[#1e3a5f] to-[#2d5a87] text-white"
+                      ? "bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-primary-light)] text-white"
                       : "bg-slate-100 text-slate-800"
                   }`}
                 >

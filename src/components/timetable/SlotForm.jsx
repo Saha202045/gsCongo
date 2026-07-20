@@ -7,6 +7,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CalendarClock, Trash2 } from "lucide-react";
 import { findConflictingSlot } from "@/lib/timetableConflict";
+import { notify } from "@/lib/notify";
+import { useConfirm } from "@/contexts/ConfirmContext";
 
 export default function SlotForm({
   open,
@@ -24,6 +26,7 @@ export default function SlotForm({
   existingSlot,          // le créneau existant si la case est déjà occupée, sinon null
   onSave
 }) {
+  const confirm = useConfirm();
   const [classSubjectId, setClassSubjectId] = useState("");
   const [room, setRoom] = useState("");
   const [loading, setLoading] = useState(false);
@@ -40,7 +43,7 @@ export default function SlotForm({
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!classSubjectId) {
-      alert("Veuillez sélectionner une matière");
+      notify("Veuillez sélectionner une matière");
       return;
     }
 
@@ -60,7 +63,7 @@ export default function SlotForm({
       });
 
       if (conflict) {
-        alert(`❌ Conflit : cet enseignant est déjà occupé sur ${dayLabel} - ${period.label} dans la classe "${conflict.className}".`);
+        notify(`❌ Conflit : cet enseignant est déjà occupé sur ${dayLabel} - ${period.label} dans la classe "${conflict.className}".`, { variant: 'destructive' });
         setLoading(false);
         return;
       }
@@ -86,7 +89,7 @@ export default function SlotForm({
       onClose();
     } catch (error) {
       console.error('Erreur:', error);
-      alert('Erreur lors de l\'enregistrement: ' + error.message);
+      notify('Erreur lors de l\'enregistrement: ' + error.message, { variant: 'destructive' });
     } finally {
       setLoading(false);
     }
@@ -94,7 +97,7 @@ export default function SlotForm({
 
   const handleDelete = async () => {
     if (!existingSlot) return;
-    if (!confirm("Retirer cette matière de ce créneau ?")) return;
+    if (!(await confirm("Retirer cette matière de ce créneau ?"))) return;
 
     setLoading(true);
     try {
@@ -104,7 +107,7 @@ export default function SlotForm({
       onClose();
     } catch (error) {
       console.error('Erreur:', error);
-      alert("Erreur lors de la suppression");
+      notify("Erreur lors de la suppression", { variant: 'destructive' });
     } finally {
       setLoading(false);
     }

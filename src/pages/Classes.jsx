@@ -8,6 +8,7 @@ import { BookOpen, Users, Edit, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { notify } from "@/lib/notify";
 
 export default function Classes() {
   const { selectedYear } = useSchoolYear();
@@ -56,7 +57,7 @@ export default function Classes() {
       setDeleteClass(null);
     } catch (error) {
       console.error('Erreur:', error);
-      alert('Erreur lors de la suppression');
+      notify('Erreur lors de la suppression', { variant: 'destructive' });
     }
   };
 
@@ -118,7 +119,7 @@ export default function Classes() {
               className="bg-white rounded-2xl border border-slate-100 p-6 hover:shadow-lg transition-shadow"
             >
               <div className="flex items-start justify-between mb-4">
-                <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[#1e3a5f] to-[#2d5a87] flex items-center justify-center">
+                <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[var(--brand-primary)] to-[var(--brand-primary-light)] flex items-center justify-center">
                   <BookOpen className="w-6 h-6 text-white" />
                 </div>
                 <div className="flex gap-1">
@@ -150,7 +151,7 @@ export default function Classes() {
                 {cls.capacity && (
                   <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-gradient-to-r from-[#1e3a5f] to-[#2d5a87] rounded-full"
+                      className="h-full bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-primary-light)] rounded-full"
                       style={{ width: `${Math.min(percentage, 100)}%` }}
                     />
                   </div>

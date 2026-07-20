@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Camera, X } from "lucide-react";
+import { notify } from "@/lib/notify";
 
 export default function TeacherForm({ open, onClose, teacher, onSave }) {
   const [formData, setFormData] = useState({
@@ -75,7 +76,7 @@ export default function TeacherForm({ open, onClose, teacher, onSave }) {
     const file = e.target.files[0];
     if (file) {
       if (file.size > 2 * 1024 * 1024) {
-        alert('La photo ne doit pas dépasser 2MB');
+        notify('La photo ne doit pas dépasser 2MB');
         return;
       }
 
@@ -134,7 +135,7 @@ export default function TeacherForm({ open, onClose, teacher, onSave }) {
       onClose();
     } catch (error) {
       console.error('Erreur:', error);
-      alert('Erreur lors de l\'enregistrement');
+      notify('Erreur lors de l\'enregistrement', { variant: 'destructive' });
     } finally {
       setLoading(false);
     }

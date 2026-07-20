@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Camera, X, Calendar } from "lucide-react";
+import { notify } from "@/lib/notify";
 
 export default function StudentForm({ open, onClose, student, onSave }) {
   const { selectedYear } = useSchoolYear(); // ✅ Récupérer l'année scolaire active
@@ -91,7 +92,7 @@ export default function StudentForm({ open, onClose, student, onSave }) {
     const file = e.target.files[0];
     if (file) {
       if (file.size > 2 * 1024 * 1024) {
-        alert('La photo ne doit pas dépasser 2MB');
+        notify('La photo ne doit pas dépasser 2MB');
         return;
       }
 
@@ -135,7 +136,7 @@ export default function StudentForm({ open, onClose, student, onSave }) {
       onClose();
     } catch (error) {
       console.error('Erreur:', error);
-      alert('Erreur lors de l\'enregistrement');
+      notify('Erreur lors de l\'enregistrement', { variant: 'destructive' });
     } finally {
       setLoading(false);
     }
@@ -366,7 +367,7 @@ export default function StudentForm({ open, onClose, student, onSave }) {
             <Button 
               type="submit" 
               disabled={loading}
-              className="bg-gradient-to-r from-[#1e3a5f] to-[#2d5a87]"
+              className="bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-primary-light)]"
             >
               {loading ? "Enregistrement..." : "Enregistrer"}
             </Button>

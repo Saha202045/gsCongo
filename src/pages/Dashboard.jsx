@@ -135,7 +135,7 @@ export default function Dashboard() {
         <div className="bg-white rounded-2xl border border-slate-100 p-6">
           <div className="flex items-center justify-between mb-6">
             <h2 className="text-lg font-semibold text-slate-800">Répartition par classe</h2>
-            <Calendar className="w-5 h-5 text-[#1e3a5f]" />
+            <Calendar className="w-5 h-5 text-[var(--brand-primary)]" />
           </div>
           {classes.length === 0 ? (
             <p className="text-slate-500 text-center py-8">Aucune classe créée</p>
@@ -152,7 +152,7 @@ export default function Dashboard() {
                     </div>
                     <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
                       <div
-                        className="h-full bg-gradient-to-r from-[#1e3a5f] to-[#2d5a87] rounded-full transition-all duration-500"
+                        className="h-full bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-primary-light)] rounded-full transition-all duration-500"
                         style={{ width: `${Math.min(percentage, 100)}%` }}
                       />
                     </div>

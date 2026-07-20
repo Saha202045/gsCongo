@@ -1,5 +1,8 @@
 import React, { useState, useEffect } from "react";
 import { useSchoolYear } from '@/contexts/SchoolYearContext';
+import { useSettings } from '@/contexts/SettingsContext';
+import { drawPdfHeader, drawPdfFooter, hexToRgb } from "@/lib/pdfBranding";
+import { getTheme } from "@/lib/themes";
 import { supabase } from "@/lib/database";
 import PageHeader from "@/components/common/PageHeader";
 import DataTable from "@/components/common/DataTable";
@@ -15,9 +18,11 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { format } from "date-fns";
 import {jsPDF} from "jspdf";
 import autoTable from "jspdf-autotable";
+import { notify } from "@/lib/notify";
 
 export default function Students() {
   const { selectedYear } = useSchoolYear();
+  const { settings } = useSettings();
   const [showForm, setShowForm] = useState(false);
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [deleteStudent, setDeleteStudent] = useState(null);
@@ -76,7 +81,7 @@ export default function Students() {
       setDeleteStudent(null);
     } catch (error) {
       console.error('Erreur:', error);
-      alert('Erreur lors de la suppression');
+      notify('Erreur lors de la suppression', { variant: 'destructive' });
     }
   };
 
@@ -145,7 +150,7 @@ export default function Students() {
         row.photo_url ? (
           <img src={row.photo_url} alt="" className="w-10 h-10 rounded-full object-cover" />
         ) : (
-          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#1e3a5f] to-[#2d5a87] flex items-center justify-center text-white font-semibold text-sm">
+          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[var(--brand-primary)] to-[var(--brand-primary-light)] flex items-center justify-center text-white font-semibold text-sm">
             {row.first_name?.[0]}{row.last_name?.[0]}
           </div>
         )
@@ -295,17 +300,16 @@ export default function Students() {
   // ✅ Export PDF corrigé
   const exportPDF = () => {
     const doc = new jsPDF();
-    
-    // En-tête
-    doc.setFontSize(20);
-    doc.setTextColor(30, 58, 95);
-    doc.text("LISTE DES ÉLÈVES", doc.internal.pageSize.getWidth() / 2, 20, { align: "center" });
-    
-    doc.setFontSize(10);
-    doc.setTextColor(100);
-    doc.text(`Date: ${new Date().toLocaleDateString("fr-FR")}`, doc.internal.pageSize.getWidth() / 2, 28, { align: "center" });
-    doc.text(`Année scolaire: ${selectedYear}`, doc.internal.pageSize.getWidth() / 2, 34, { align: "center" });
-    doc.text(`Total: ${filteredStudents.length} élève(s)`, doc.internal.pageSize.getWidth() / 2, 40, { align: "center" });
+
+    drawPdfHeader(doc, {
+      title: "LISTE DES ÉLÈVES",
+      subtitleLines: [
+        `Date: ${new Date().toLocaleDateString("fr-FR")}`,
+        `Année scolaire: ${selectedYear}`,
+        `Total: ${filteredStudents.length} élève(s)`
+      ],
+      settings
+    });
 
     // ✅ Utiliser les colonnes visibles (sans "actions" et "photo")
     const exportColumns = columns.filter(col => col.key !== 'actions' && col.key !== 'photo');
@@ -342,13 +346,14 @@ export default function Students() {
     });
     // ✅ Configuration autoTable améliorée
     // ✅ Générer le PDF avec autoTable
+    const [themeR, themeG, themeB] = hexToRgb(getTheme(settings?.theme_key).primary);
     autoTable(doc, {
       startY: 46,
       head: [headers],
       body: tableData,
       theme: 'grid',
-      headStyles: { 
-        fillColor: [30, 58, 95],
+      headStyles: {
+        fillColor: [themeR, themeG, themeB],
         textColor: [255, 255, 255],
         fontSize: 9,
         fontStyle: 'bold'
@@ -361,6 +366,7 @@ export default function Students() {
       }
     });
 
+    drawPdfFooter(doc);
     doc.save(`eleves-${selectedYear}-${Date.now()}.pdf`);
   };
 
@@ -480,7 +486,7 @@ export default function Students() {
           <Download className="w-4 h-4 mr-2" />
           CSV
         </Button>
-        <Button onClick={exportPDF} className="bg-gradient-to-r from-[#1e3a5f] to-[#2d5a87]">
+        <Button onClick={exportPDF} className="bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-primary-light)]">
           <FileText className="w-4 h-4 mr-2" />
           PDF
         </Button>

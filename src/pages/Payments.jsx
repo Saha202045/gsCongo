@@ -16,6 +16,9 @@ import { format } from "date-fns";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { useSchoolYear } from '@/contexts/SchoolYearContext';
+import { useSettings } from '@/contexts/SettingsContext';
+import { drawPdfHeader, drawPdfFooter, hexToRgb } from "@/lib/pdfBranding";
+import { getTheme } from "@/lib/themes";
 
 // Fonction pour créer les URLs des pages (comme dans Base44)
 const createPageUrl = (pageName) => {
@@ -26,7 +29,8 @@ const createPageUrl = (pageName) => {
 };
 
 export default function Payments() {
-  const { selectedYear } = useSchoolYear(); 
+  const { selectedYear } = useSchoolYear();
+  const { settings } = useSettings();
   const [showForm, setShowForm] = useState(false);
   const [selectedPayment, setSelectedPayment] = useState(null);
   const [selectedStudentId, setSelectedStudentId] = useState(null);
@@ -162,24 +166,24 @@ export default function Payments() {
     // ✅ Export PDF des paiements
   const exportPDF = () => {
     const doc = new jsPDF();
-    
-    // En-tête
-    doc.setFontSize(20);
-    doc.setTextColor(30, 58, 95);
-    doc.text("SUIVI DES PAIEMENTS", doc.internal.pageSize.getWidth() / 2, 20, { align: "center" });
-    
-    doc.setFontSize(10);
-    doc.setTextColor(100);
-    doc.text(`Date: ${new Date().toLocaleDateString("fr-FR")}`, doc.internal.pageSize.getWidth() / 2, 28, { align: "center" });
-    doc.text(`Année scolaire: ${selectedYear}`, doc.internal.pageSize.getWidth() / 2, 34, { align: "center" });
-    doc.text(`Total élèves: ${filteredStats.length}`, doc.internal.pageSize.getWidth() / 2, 40, { align: "center" });
+
+    drawPdfHeader(doc, {
+      title: "SUIVI DES PAIEMENTS",
+      subtitleLines: [
+        `Date: ${new Date().toLocaleDateString("fr-FR")}`,
+        `Année scolaire: ${selectedYear}`,
+        `Total élèves: ${filteredStats.length}`
+      ],
+      settings
+    });
 
     // Statistiques globales
     const totalExpected = filteredStats.reduce((sum, s) => sum + s.tuitionFee, 0);
     const totalPaid = filteredStats.reduce((sum, s) => sum + s.totalPaid, 0);
     const totalRemaining = totalExpected - totalPaid;
-    
+
     doc.setFontSize(9);
+    doc.setTextColor(0);
     doc.text(`Total attendu: ${totalExpected.toLocaleString()} FCFA`, 15, 48);
     doc.text(`Total encaissé: ${totalPaid.toLocaleString()} FCFA`, 75, 48);
     doc.text(`Reste à payer: ${totalRemaining.toLocaleString()} FCFA`, 140, 48);
@@ -195,13 +199,14 @@ export default function Payments() {
       stat.status === 'paid' ? 'Payé' : stat.status === 'partial' ? 'Partiel' : 'Non payé'
     ]);
 
+    const [themeR, themeG, themeB] = hexToRgb(getTheme(settings?.theme_key).primary);
     autoTable(doc, {
       startY: 54,
       head: [['Matricule', 'Élève', 'Classe', 'Frais annuels', 'Payé', 'Reste', 'Prog.', 'Statut']],
       body: tableData,
       theme: 'grid',
-      headStyles: { 
-        fillColor: [30, 58, 95],
+      headStyles: {
+        fillColor: [themeR, themeG, themeB],
         textColor: [255, 255, 255],
         fontSize: 9,
         fontStyle: 'bold'
@@ -220,6 +225,7 @@ export default function Payments() {
       }
     });
 
+    drawPdfFooter(doc);
     doc.save(`paiements-${selectedYear}-${Date.now()}.pdf`);
   };
 
@@ -332,7 +338,7 @@ export default function Payments() {
           <Download className="w-4 h-4 mr-2" />
           CSV
         </Button>
-        <Button onClick={exportPDF} className="bg-gradient-to-r from-[#1e3a5f] to-[#2d5a87]">
+        <Button onClick={exportPDF} className="bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-primary-light)]">
           <FileText className="w-4 h-4 mr-2" />
           PDF
         </Button>
@@ -369,7 +375,7 @@ export default function Payments() {
                         {stat.student.photo_url ? (
                           <img src={stat.student.photo_url} alt="" className="w-10 h-10 rounded-full object-cover" />
                         ) : (
-                          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#1e3a5f] to-[#2d5a87] flex items-center justify-center text-white font-semibold text-sm">
+                          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[var(--brand-primary)] to-[var(--brand-primary-light)] flex items-center justify-center text-white font-semibold text-sm">
                             {stat.student.first_name?.[0]}{stat.student.last_name?.[0]}
                           </div>
                         )}

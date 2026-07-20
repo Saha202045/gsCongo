@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CalendarClock, RotateCcw, Ban } from "lucide-react";
 import { findConflictForDate } from "@/lib/timetableSchedule";
+import { notify } from "@/lib/notify";
 
 export default function OverrideForm({
   open,
@@ -58,7 +59,7 @@ export default function OverrideForm({
         });
 
         if (conflict) {
-          alert(`❌ Conflit : cet enseignant est déjà occupé sur ${dateLabel} - ${period.label} dans la classe "${conflict.className}".`);
+          notify(`❌ Conflit : cet enseignant est déjà occupé sur ${dateLabel} - ${period.label} dans la classe "${conflict.className}".`, { variant: 'destructive' });
           setLoading(false);
           return;
         }
@@ -84,7 +85,7 @@ export default function OverrideForm({
       onClose();
     } catch (error) {
       console.error('Erreur:', error);
-      alert("Erreur lors de l'enregistrement: " + error.message);
+      notify("Erreur lors de l'enregistrement: " + error.message, { variant: 'destructive' });
     } finally {
       setLoading(false);
     }
@@ -93,7 +94,7 @@ export default function OverrideForm({
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!classSubjectId) {
-      alert("Veuillez sélectionner une matière (ou choisir « Pas de cours ce jour »)");
+      notify("Veuillez sélectionner une matière (ou choisir « Pas de cours ce jour »)");
       return;
     }
     saveOverride(classSubjectId);
@@ -111,7 +112,7 @@ export default function OverrideForm({
       onClose();
     } catch (error) {
       console.error('Erreur:', error);
-      alert("Erreur lors de la suppression");
+      notify("Erreur lors de la suppression", { variant: 'destructive' });
     } finally {
       setLoading(false);
     }

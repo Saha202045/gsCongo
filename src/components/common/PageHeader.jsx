@@ -12,7 +12,7 @@ export default function PageHeader({ title, subtitle, action, actionLabel, actio
       {action && (
         <Button
           onClick={action}
-          className="bg-gradient-to-r from-[#1e3a5f] to-[#2d5a87] hover:from-[#2d5a87] hover:to-[#1e3a5f] text-white shadow-lg shadow-blue-900/20"
+          className="bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-primary-light)] hover:from-[var(--brand-primary-light)] hover:to-[var(--brand-primary)] text-white shadow-lg shadow-blue-900/20"
         >
           <ActionIcon className="w-4 h-4 mr-2" />
           {actionLabel}

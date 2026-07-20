@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Calendar, Award } from "lucide-react";
+import { notify } from "@/lib/notify";
 
 const gradeTypes = ["Devoir", "Examen", "Interrogation", "Participation"];
 const trimesters = ["Trimestre 1", "Trimestre 2", "Trimestre 3"];
@@ -176,7 +177,7 @@ export default function GradeForm({ open, onClose, grade, onSave }) {
       onClose();
     } catch (error) {
       console.error('Erreur:', error);
-      alert('Erreur lors de l\'enregistrement: ' + error.message);
+      notify('Erreur lors de l\'enregistrement: ' + error.message, { variant: 'destructive' });
     } finally {
       setLoading(false);
     }
@@ -219,7 +220,7 @@ export default function GradeForm({ open, onClose, grade, onSave }) {
               value={formData.class_id} 
               onValueChange={(value) => setFormData({ ...formData, class_id: value, student_id: "", subject_id: "" })}
             >
-              <SelectTrigger className="border-2 border-[#1e3a5f]">
+              <SelectTrigger className="border-2 border-[var(--brand-primary)]">
                 <SelectValue placeholder="Sélectionnez d'abord une classe" />
               </SelectTrigger>
               <SelectContent>
@@ -405,7 +406,7 @@ export default function GradeForm({ open, onClose, grade, onSave }) {
             <Button 
               type="submit" 
               disabled={loading}
-              className="bg-gradient-to-r from-[#1e3a5f] to-[#2d5a87]"
+              className="bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-primary-light)]"
             >
               {loading ? "Enregistrement..." : "Enregistrer"}
             </Button>

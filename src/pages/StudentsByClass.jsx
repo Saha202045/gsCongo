@@ -243,7 +243,7 @@ export default function StudentsByClass() {
         </div>
 
         <div className="flex gap-2">
-          <Button onClick={exportPDF} className="bg-gradient-to-r from-[#1e3a5f] to-[#2d5a87]">
+          <Button onClick={exportPDF} className="bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-primary-light)]">
             <FileText className="w-4 h-4 mr-2" />
             Exporter PDF
           </Button>

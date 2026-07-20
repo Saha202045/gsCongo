@@ -24,6 +24,14 @@
     --input: 214.3 31.8% 91.4%;
     --ring: 222.2 84% 4.9%;
     --radius: 0.5rem;
+
+    /* ✅ Couleurs de marque de l'application (thème Paramètres) — valeurs par défaut
+       du thème "Bleu marine", appliquées dynamiquement par SettingsContext.jsx */
+    --brand-primary: #1e3a5f;
+    --brand-primary-light: #2d5a87;
+    --brand-accent: #d4a574;
+    --brand-accent-dark: #c49464;
+    --brand-accent-light: #e6c08f;
   }
 }
 

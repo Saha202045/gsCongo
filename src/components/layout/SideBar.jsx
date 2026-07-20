@@ -29,7 +29,7 @@ export default function Sidebar({ open, onClose }) {
   return (
     <>
       {/* Sidebar Desktop */}
-      <aside className="hidden lg:flex lg:flex-col w-64 bg-gradient-to-b from-[#1e3a5f] to-[#2d5a87] text-white">
+      <aside className="hidden lg:flex lg:flex-col w-64 bg-gradient-to-b from-[var(--brand-primary)] to-[var(--brand-primary-light)] text-white">
         <div className="p-6">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-lg bg-white/20 flex items-center justify-center">
@@ -70,7 +70,7 @@ export default function Sidebar({ open, onClose }) {
 
       {/* Sidebar Mobile */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-64 bg-gradient-to-b from-[#1e3a5f] to-[#2d5a87] text-white transform transition-transform duration-300 lg:hidden ${
+        className={`fixed inset-y-0 left-0 z-40 w-64 bg-gradient-to-b from-[var(--brand-primary)] to-[var(--brand-primary-light)] text-white transform transition-transform duration-300 lg:hidden ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
       >

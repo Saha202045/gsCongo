@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Loader2, Calendar } from "lucide-react"; // ✅ Ajouter Calendar
+import { notify } from "@/lib/notify";
 
 const MONTHS = [
   "Septembre", "Octobre", "Novembre", "Décembre",
@@ -119,7 +120,7 @@ export default function PaymentForm({ open, onClose, payment, studentId, onSave 
       onClose();
     } catch (error) {
       console.error('Erreur:', error);
-      alert('Erreur lors de l\'enregistrement');
+      notify('Erreur lors de l\'enregistrement', { variant: 'destructive' });
     } finally {
       setLoading(false);
     }
@@ -316,7 +317,7 @@ export default function PaymentForm({ open, onClose, payment, studentId, onSave 
 
           <div className="flex gap-3 pt-4">
             <Button type="button" variant="outline" className="flex-1" onClick={onClose}>Annuler</Button>
-            <Button type="submit" disabled={loading} className="flex-1 bg-gradient-to-r from-[#1e3a5f] to-[#2d5a87]">
+            <Button type="submit" disabled={loading} className="flex-1 bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-primary-light)]">
               {loading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
               {payment ? "Mettre à jour" : "Enregistrer"}
             </Button>

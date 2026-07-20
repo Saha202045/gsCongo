@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from "react";
 import { supabase } from "@/lib/database";
 import { useSchoolYear } from '@/contexts/SchoolYearContext';
+import { useSettings } from '@/contexts/SettingsContext';
+import { drawPdfHeader, drawPdfFooter, hexToRgb } from "@/lib/pdfBranding";
+import { getTheme } from "@/lib/themes";
 import { findConflictingSlot } from "@/lib/timetableConflict";
 import { getEffectiveEntry, getHolidayForDate, findConflictForDate } from "@/lib/timetableSchedule";
 import PageHeader from "@/components/common/PageHeader";
@@ -9,12 +12,16 @@ import PeriodsManager from "@/components/timetable/PeriodsManager";
 import HolidaysManager from "@/components/timetable/HolidaysManager";
 import SlotForm from "@/components/timetable/SlotForm";
 import OverrideForm from "@/components/timetable/OverrideForm";
-import { CalendarClock, Clock, CalendarOff, Plus, X, GripVertical, ChevronLeft, ChevronRight } from "lucide-react";
+import { CalendarClock, Clock, CalendarOff, Plus, X, GripVertical, ChevronLeft, ChevronRight, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { addDays, addWeeks, addMonths, addYears, startOfWeek, startOfMonth, endOfWeek, eachDayOfInterval, format, isSameMonth, isToday } from "date-fns";
 import { fr } from "date-fns/locale";
+import { jsPDF } from "jspdf";
+import autoTable from "jspdf-autotable";
+import { notify } from "@/lib/notify";
+import { useConfirm } from "@/contexts/ConfirmContext";
 
 const DAYS = [
   { value: 1, label: "Lundi" },
@@ -27,6 +34,8 @@ const DAYS = [
 
 export default function Timetable() {
   const { selectedYear } = useSchoolYear();
+  const { settings } = useSettings();
+  const confirm = useConfirm();
   const [activeTab, setActiveTab] = useState("base"); // "base" | "calendar" | "teacher"
   const [isLoading, setIsLoading] = useState(true);
 
@@ -131,7 +140,7 @@ export default function Timetable() {
     });
 
     if (conflict) {
-      alert(`❌ Conflit : cet enseignant est déjà occupé sur ${dayLabel} - ${period.label} dans la classe "${conflict.className}".`);
+      notify(`❌ Conflit : cet enseignant est déjà occupé sur ${dayLabel} - ${period.label} dans la classe "${conflict.className}".`, { variant: 'destructive' });
       return;
     }
 
@@ -153,20 +162,20 @@ export default function Timetable() {
       await loadData();
     } catch (error) {
       console.error('Erreur:', error);
-      alert("Erreur lors de l'affectation");
+      notify("Erreur lors de l'affectation", { variant: 'destructive' });
     }
   };
 
   const removeSlot = async (e, slotId) => {
     e.stopPropagation();
-    if (!confirm("Retirer cette matière de ce créneau ?")) return;
+    if (!(await confirm("Retirer cette matière de ce créneau ?"))) return;
     try {
       const { error } = await supabase.from('timetable_slots').delete().eq('id', slotId);
       if (error) throw error;
       await loadData();
     } catch (error) {
       console.error('Erreur:', error);
-      alert("Erreur lors de la suppression");
+      notify("Erreur lors de la suppression", { variant: 'destructive' });
     }
   };
 
@@ -217,7 +226,7 @@ export default function Timetable() {
     });
 
     if (conflict) {
-      alert(`❌ Conflit : cet enseignant est déjà occupé sur ${dateLabel} - ${period.label} dans la classe "${conflict.className}".`);
+      notify(`❌ Conflit : cet enseignant est déjà occupé sur ${dateLabel} - ${period.label} dans la classe "${conflict.className}".`, { variant: 'destructive' });
       return;
     }
 
@@ -238,7 +247,7 @@ export default function Timetable() {
       await loadData();
     } catch (error) {
       console.error('Erreur:', error);
-      alert("Erreur lors de l'affectation");
+      notify("Erreur lors de l'affectation", { variant: 'destructive' });
     }
   };
 
@@ -248,11 +257,11 @@ export default function Timetable() {
     e.stopPropagation();
     try {
       if (entry.type === 'override') {
-        if (!confirm("Retirer cette exception (revenir au planning de base) ?")) return;
+        if (!(await confirm("Retirer cette exception (revenir au planning de base) ?"))) return;
         const { error } = await supabase.from('timetable_overrides').delete().eq('id', entry.override.id);
         if (error) throw error;
       } else if (entry.type === 'base') {
-        if (!confirm("Marquer « pas de cours » pour cette date uniquement ?")) return;
+        if (!(await confirm("Marquer « pas de cours » pour cette date uniquement ?"))) return;
         const { error } = await supabase.from('timetable_overrides').insert([{
           class_id: selectedClassId,
           date: dateStr,
@@ -265,7 +274,7 @@ export default function Timetable() {
       await loadData();
     } catch (error) {
       console.error('Erreur:', error);
-      alert("Erreur");
+      notify("Erreur", { variant: 'destructive' });
     }
   };
 
@@ -275,6 +284,89 @@ export default function Timetable() {
     const classSubjectId = e.dataTransfer.getData('text/plain');
     if (!classSubjectId) return;
     assignOverride(dateStr, dayOfWeek, dateLabel, period, classSubjectId, existingOverride);
+  };
+
+  // ========================= Export PDF =========================
+
+  const cellText = (cs) => (cs ? `${cs.subjectName}${cs.teacherName ? `\n${cs.teacherName}` : ''}` : '-');
+
+  const pdfTable = (doc, startY, head, body) => {
+    const [r, g, b] = hexToRgb(getTheme(settings?.theme_key).primary);
+    autoTable(doc, {
+      startY,
+      head: [head],
+      body,
+      theme: 'grid',
+      headStyles: { fillColor: [r, g, b], textColor: [255, 255, 255], fontSize: 9, fontStyle: 'bold', halign: 'center' },
+      bodyStyles: { fontSize: 8, halign: 'center', valign: 'middle' },
+      columnStyles: { 0: { fontStyle: 'bold', halign: 'left', cellWidth: 35 } }
+    });
+  };
+
+  const exportBasePlanningPDF = () => {
+    const cls = classes.find(c => c.id === selectedClassId);
+    if (!cls) return;
+
+    const doc = new jsPDF({ orientation: 'landscape' });
+    const startY = drawPdfHeader(doc, {
+      title: `Emploi du temps — ${cls.name}`,
+      subtitleLines: [`Année scolaire ${selectedYear} — Planning de base`],
+      settings
+    });
+
+    const head = ["Créneau", ...DAYS.map(d => d.label)];
+    const body = periods.map(period => {
+      const row = [periodLabel(period)];
+      DAYS.forEach(day => {
+        const slot = getBaseSlot(selectedClassId, day.value, period.id);
+        const cs = slot ? classSubjects.find(c => c.id === slot.class_subject_id) : null;
+        row.push(cellText(cs));
+      });
+      return row;
+    });
+
+    pdfTable(doc, startY, head, body);
+    drawPdfFooter(doc);
+    doc.save(`emploi-du-temps-${cls.name.replace(/\s+/g, '-')}-${selectedYear}.pdf`);
+  };
+
+  const exportWeekPDF = () => {
+    const cls = classes.find(c => c.id === selectedClassId);
+    if (!cls) return;
+
+    const doc = new jsPDF({ orientation: 'landscape' });
+    const startY = drawPdfHeader(doc, {
+      title: `Emploi du temps — ${cls.name}`,
+      subtitleLines: [`Semaine du ${format(weekDates[0], "d MMMM", { locale: fr })} au ${format(weekDates[5], "d MMMM yyyy", { locale: fr })}`],
+      settings
+    });
+
+    const head = ["Créneau", ...weekDates.map(d => format(d, "EEE d MMM", { locale: fr }))];
+    const body = periods.map(period => {
+      const row = [periodLabel(period)];
+      weekDates.forEach((date, i) => {
+        const dateStr = format(date, 'yyyy-MM-dd');
+        const dayOfWeek = i + 1;
+        const entry = getEffectiveEntry({ classId: selectedClassId, dateStr, dayOfWeek, periodId: period.id, baseSlots, overrides, holidays });
+
+        if (entry.type === 'holiday') {
+          row.push(`Férié${entry.holiday.label ? ` - ${entry.holiday.label}` : ''}`);
+          return;
+        }
+        if (entry.type === 'override' && !entry.override.class_subject_id) {
+          row.push('Pas de cours');
+          return;
+        }
+        const csId = entry.type === 'override' ? entry.override.class_subject_id : entry.type === 'base' ? entry.slot.class_subject_id : null;
+        const cs = csId ? classSubjects.find(c => c.id === csId) : null;
+        row.push(cellText(cs));
+      });
+      return row;
+    });
+
+    pdfTable(doc, startY, head, body);
+    drawPdfFooter(doc);
+    doc.save(`emploi-du-temps-${cls.name.replace(/\s+/g, '-')}-semaine-${format(weekDates[0], 'yyyy-MM-dd')}.pdf`);
   };
 
   if (isLoading) {
@@ -384,13 +476,13 @@ export default function Timetable() {
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
         <div className="flex gap-2 border-b">
-          <button type="button" onClick={() => setActiveTab("base")} className={`px-4 py-2 font-medium transition-colors ${activeTab === "base" ? "text-[#1e3a5f] border-b-2 border-[#1e3a5f]" : "text-slate-500 hover:text-slate-700"}`}>
+          <button type="button" onClick={() => setActiveTab("base")} className={`px-4 py-2 font-medium transition-colors ${activeTab === "base" ? "text-[var(--brand-primary)] border-b-2 border-[var(--brand-primary)]" : "text-slate-500 hover:text-slate-700"}`}>
             Planning de base
           </button>
-          <button type="button" onClick={() => setActiveTab("calendar")} className={`px-4 py-2 font-medium transition-colors ${activeTab === "calendar" ? "text-[#1e3a5f] border-b-2 border-[#1e3a5f]" : "text-slate-500 hover:text-slate-700"}`}>
+          <button type="button" onClick={() => setActiveTab("calendar")} className={`px-4 py-2 font-medium transition-colors ${activeTab === "calendar" ? "text-[var(--brand-primary)] border-b-2 border-[var(--brand-primary)]" : "text-slate-500 hover:text-slate-700"}`}>
             Calendrier
           </button>
-          <button type="button" onClick={() => setActiveTab("teacher")} className={`px-4 py-2 font-medium transition-colors ${activeTab === "teacher" ? "text-[#1e3a5f] border-b-2 border-[#1e3a5f]" : "text-slate-500 hover:text-slate-700"}`}>
+          <button type="button" onClick={() => setActiveTab("teacher")} className={`px-4 py-2 font-medium transition-colors ${activeTab === "teacher" ? "text-[var(--brand-primary)] border-b-2 border-[var(--brand-primary)]" : "text-slate-500 hover:text-slate-700"}`}>
             Par enseignant
           </button>
         </div>
@@ -423,13 +515,19 @@ export default function Timetable() {
         />
       ) : activeTab === "base" ? (
         <>
-          <div className="mb-4 max-w-xs">
-            <Select value={selectedClassId} onValueChange={setSelectedClassId}>
-              <SelectTrigger><SelectValue placeholder="Sélectionner une classe" /></SelectTrigger>
-              <SelectContent>
-                {classes.map(cls => <SelectItem key={cls.id} value={cls.id}>{cls.name}</SelectItem>)}
-              </SelectContent>
-            </Select>
+          <div className="flex items-center justify-between gap-3 mb-4">
+            <div className="max-w-xs w-full">
+              <Select value={selectedClassId} onValueChange={setSelectedClassId}>
+                <SelectTrigger><SelectValue placeholder="Sélectionner une classe" /></SelectTrigger>
+                <SelectContent>
+                  {classes.map(cls => <SelectItem key={cls.id} value={cls.id}>{cls.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <Button variant="outline" onClick={exportBasePlanningPDF} disabled={!selectedClassId}>
+              <Download className="w-4 h-4 mr-2" />
+              Télécharger PDF
+            </Button>
           </div>
 
           {classSubjectsForSelectedClass.length === 0 ? (
@@ -511,7 +609,7 @@ export default function Timetable() {
                     key={value}
                     type="button"
                     onClick={() => setCalendarView(value)}
-                    className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${calendarView === value ? "bg-white shadow text-[#1e3a5f]" : "text-slate-500"}`}
+                    className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${calendarView === value ? "bg-white shadow text-[var(--brand-primary)]" : "text-slate-500"}`}
                   >
                     {label}
                   </button>
@@ -520,6 +618,12 @@ export default function Timetable() {
               <Button variant="outline" size="icon" onClick={goPrev}><ChevronLeft className="w-4 h-4" /></Button>
               <Button variant="outline" onClick={goToday}>Aujourd'hui</Button>
               <Button variant="outline" size="icon" onClick={goNext}><ChevronRight className="w-4 h-4" /></Button>
+              {calendarView === "week" && (
+                <Button variant="outline" onClick={exportWeekPDF} disabled={!selectedClassId}>
+                  <Download className="w-4 h-4 mr-2" />
+                  PDF
+                </Button>
+              )}
             </div>
           </div>
 
@@ -541,7 +645,7 @@ export default function Timetable() {
                     <tr className="bg-slate-50">
                       <th className="border border-slate-200 px-3 py-2 text-left w-40">Créneau</th>
                       {weekDates.map((date, i) => (
-                        <th key={i} className={`border border-slate-200 px-3 py-2 text-center capitalize ${isToday(date) ? "bg-blue-50 text-[#1e3a5f]" : ""}`}>
+                        <th key={i} className={`border border-slate-200 px-3 py-2 text-center capitalize ${isToday(date) ? "bg-blue-50 text-[var(--brand-primary)]" : ""}`}>
                           {format(date, "EEE d MMM", { locale: fr })}
                         </th>
                       ))}
@@ -641,7 +745,7 @@ export default function Timetable() {
                         !inMonth ? "border-transparent text-slate-300" :
                         holiday ? "bg-red-50 border-red-200" :
                         "border-slate-100 hover:bg-slate-50"
-                      } ${isToday(day) ? "ring-2 ring-[#1e3a5f]" : ""}`}
+                      } ${isToday(day) ? "ring-2 ring-[var(--brand-primary)]" : ""}`}
                       title={holiday?.label}
                     >
                       <div className="font-medium">{format(day, "d")}</div>

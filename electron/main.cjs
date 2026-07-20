@@ -156,6 +156,7 @@ async function initDatabase() {
       student_id TEXT,
       trimester TEXT,
       school_year TEXT,
+      remind_at TEXT,
       user_email TEXT,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
     );
@@ -205,6 +206,14 @@ async function initDatabase() {
       class_subject_id TEXT,
       room TEXT,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS app_settings (
+      id TEXT PRIMARY KEY,
+      school_name TEXT,
+      logo_url TEXT,
+      theme_key TEXT DEFAULT 'navy',
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP
     );
   `);
 
@@ -275,9 +284,14 @@ async function initDatabase() {
     db.run('ALTER TABLE notifications ADD COLUMN school_year TEXT');
     console.log('Migration: colonne school_year ajoutée à la table notifications');
   }
-  if (!notificationsColumns.includes('snoozed_until')) {
-    db.run('ALTER TABLE notifications ADD COLUMN snoozed_until TEXT');
-    console.log('Migration: colonne snoozed_until ajoutée à la table notifications');
+  // Migration additive : `snoozed_until` (date seule) devient `remind_at` (date + heure),
+  // pour supporter à la fois le report des rappels et les rappels personnalisés programmés à une heure précise.
+  if (notificationsColumns.includes('snoozed_until') && !notificationsColumns.includes('remind_at')) {
+    db.run('ALTER TABLE notifications RENAME COLUMN snoozed_until TO remind_at');
+    console.log('Migration: colonne snoozed_until renommée en remind_at sur la table notifications');
+  } else if (!notificationsColumns.includes('remind_at')) {
+    db.run('ALTER TABLE notifications ADD COLUMN remind_at TEXT');
+    console.log('Migration: colonne remind_at ajoutée à la table notifications');
   }
 
   // Migration défensive : la vérification "matière déjà affectée à cette classe" n'existait
@@ -435,7 +449,9 @@ ipcMain.handle('db:insert', (event, { table, data }) => {
   try {
     const rows = Array.isArray(data) ? data : [data];
     const insertedRows = rows.map(row => {
-      const rowWithId = { ...row, id: generateId() };
+      // ✅ Respecte un id explicitement fourni par l'appelant (ex: app_settings, ligne
+      // unique id='default') ; en génère un seul si absent, comme pour toutes les autres tables.
+      const rowWithId = { ...row, id: row.id || generateId() };
       const keys = Object.keys(rowWithId);
       const placeholders = keys.map(() => '?').join(', ');
       const values = keys.map(k => {

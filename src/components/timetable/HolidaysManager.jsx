@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CalendarOff, Plus, Trash2, Edit } from "lucide-react";
+import { notify } from "@/lib/notify";
+import { useConfirm } from "@/contexts/ConfirmContext";
 
 const COUNTRY_STORAGE_KEY = "edugestion_country";
 
@@ -30,6 +32,7 @@ const SUGGESTIONS_BY_COUNTRY = {
 };
 
 export default function HolidaysManager({ open, onClose, onChange, referenceYear }) {
+  const confirm = useConfirm();
   const [country, setCountry] = useState(() => localStorage.getItem(COUNTRY_STORAGE_KEY) || "");
   const [holidays, setHolidays] = useState([]);
   const [editingId, setEditingId] = useState(null);
@@ -63,7 +66,7 @@ export default function HolidaysManager({ open, onClose, onChange, referenceYear
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!form.label || !form.start_date) {
-      alert("Veuillez renseigner le libellé et la date");
+      notify("Veuillez renseigner le libellé et la date");
       return;
     }
 
@@ -88,14 +91,14 @@ export default function HolidaysManager({ open, onClose, onChange, referenceYear
       onChange?.();
     } catch (error) {
       console.error('Erreur:', error);
-      alert("Erreur lors de l'enregistrement");
+      notify("Erreur lors de l'enregistrement", { variant: 'destructive' });
     } finally {
       setLoading(false);
     }
   };
 
   const handleDelete = async (holiday) => {
-    if (!confirm(`Supprimer "${holiday.label}" ?`)) return;
+    if (!(await confirm(`Supprimer "${holiday.label}" ?`))) return;
     try {
       const { error } = await supabase.from('holidays').delete().eq('id', holiday.id);
       if (error) throw error;
@@ -103,7 +106,7 @@ export default function HolidaysManager({ open, onClose, onChange, referenceYear
       onChange?.();
     } catch (error) {
       console.error('Erreur:', error);
-      alert("Erreur lors de la suppression");
+      notify("Erreur lors de la suppression", { variant: 'destructive' });
     }
   };
 
@@ -123,7 +126,7 @@ export default function HolidaysManager({ open, onClose, onChange, referenceYear
       onChange?.();
     } catch (error) {
       console.error('Erreur:', error);
-      alert("Erreur lors de l'ajout");
+      notify("Erreur lors de l'ajout", { variant: 'destructive' });
     }
   };
 

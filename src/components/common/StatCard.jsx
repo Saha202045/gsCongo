@@ -3,8 +3,8 @@ import { cn } from "@/lib/utils";
 
 export default function StatCard({ title, value, icon: Icon, trend, trendUp, color = "blue" }) {
   const colors = {
-    blue: "from-[#1e3a5f] to-[#2d5a87]",
-    gold: "from-[#d4a574] to-[#c49464]",
+    blue: "from-[var(--brand-primary)] to-[var(--brand-primary-light)]",
+    gold: "from-[var(--brand-accent)] to-[var(--brand-accent-dark)]",
     green: "from-emerald-500 to-emerald-600",
     purple: "from-violet-500 to-violet-600",
     rose: "from-rose-500 to-rose-600"

@@ -35,7 +35,7 @@ export default function InstallPWA() {
     <div className="fixed bottom-4 right-4 z-50 max-w-sm">
       <div className="bg-white rounded-xl shadow-2xl border border-slate-200 p-4">
         <div className="flex items-start gap-3">
-          <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[#1e3a5f] to-[#2d5a87] flex items-center justify-center flex-shrink-0">
+          <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[var(--brand-primary)] to-[var(--brand-primary-light)] flex items-center justify-center flex-shrink-0">
             <Download className="w-6 h-6 text-white" />
           </div>
           <div className="flex-1">
@@ -49,7 +49,7 @@ export default function InstallPWA() {
               <Button 
                 onClick={handleInstall}
                 size="sm"
-                className="bg-gradient-to-r from-[#1e3a5f] to-[#2d5a87]"
+                className="bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-primary-light)]"
               >
                 Installer
               </Button>
