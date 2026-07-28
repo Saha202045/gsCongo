@@ -19,6 +19,7 @@ import { format } from "date-fns";
 import {jsPDF} from "jspdf";
 import autoTable from "jspdf-autotable";
 import { notify } from "@/lib/notify";
+import { formatAmount } from "@/lib/formatNumber";
 
 export default function Students() {
   const { selectedYear } = useSchoolYear();
@@ -239,7 +240,7 @@ export default function Students() {
       header: "Total payé",
       cell: (row) => {
         const { totalPaid } = getStudentPayments(row.id);
-        return <span className="font-medium text-emerald-600">{totalPaid.toLocaleString()} F</span>;
+        return <span className="font-medium text-emerald-600">{formatAmount(totalPaid)} F</span>;
       }
     },
     {
@@ -248,7 +249,7 @@ export default function Students() {
       header: "Reste à payer",
       cell: (row) => {
         const { remaining } = getStudentPayments(row.id);
-        return <span className="font-medium text-orange-600">{remaining.toLocaleString()} F</span>;
+        return <span className="font-medium text-orange-600">{formatAmount(remaining)} F</span>;
       }
     },
     {

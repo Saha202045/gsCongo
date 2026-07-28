@@ -15,15 +15,7 @@ import autoTable from "jspdf-autotable";
 import { useSettings } from '@/contexts/SettingsContext';
 import { drawPdfHeader, drawPdfFooter, hexToRgb } from "@/lib/pdfBranding";
 import { getTheme } from "@/lib/themes";
-
-// ✅ Fonction pour formater les nombres correctement
-const formatAmount = (amount) => {
-  if (!amount && amount !== 0) return '0';
-  // Convertir en nombre puis formater manuellement
-  const num = Number(amount);
-  // Séparer les milliers avec des espaces
-  return num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-};
+import { formatAmount } from "@/lib/formatNumber";
 
 export default function StudentPaymentHistory() {
   const { selectedYear } = useSchoolYear();

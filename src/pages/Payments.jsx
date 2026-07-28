@@ -19,6 +19,7 @@ import { useSchoolYear } from '@/contexts/SchoolYearContext';
 import { useSettings } from '@/contexts/SettingsContext';
 import { drawPdfHeader, drawPdfFooter, hexToRgb } from "@/lib/pdfBranding";
 import { getTheme } from "@/lib/themes";
+import { formatAmount } from "@/lib/formatNumber";
 
 // Fonction pour créer les URLs des pages (comme dans Base44)
 const createPageUrl = (pageName) => {
@@ -184,17 +185,17 @@ export default function Payments() {
 
     doc.setFontSize(9);
     doc.setTextColor(0);
-    doc.text(`Total attendu: ${totalExpected.toLocaleString()} FCFA`, 15, 48);
-    doc.text(`Total encaissé: ${totalPaid.toLocaleString()} FCFA`, 75, 48);
-    doc.text(`Reste à payer: ${totalRemaining.toLocaleString()} FCFA`, 140, 48);
+    doc.text(`Total attendu: ${formatAmount(totalExpected)} FCFA`, 15, 48);
+    doc.text(`Total encaissé: ${formatAmount(totalPaid)} FCFA`, 75, 48);
+    doc.text(`Reste à payer: ${formatAmount(totalRemaining)} FCFA`, 140, 48);
 
     const tableData = filteredStats.map(stat => [
       stat.student.matricule || '-',
       `${stat.student.first_name} ${stat.student.last_name}`,
       stat.class?.name || '-',
-      `${stat.tuitionFee.toLocaleString()} F`,
-      `${stat.totalPaid.toLocaleString()} F`,
-      `${Math.max(0, stat.remaining).toLocaleString()} F`,
+      `${formatAmount(stat.tuitionFee)} F`,
+      `${formatAmount(stat.totalPaid)} F`,
+      `${formatAmount(Math.max(0, stat.remaining))} F`,
       `${Math.round(stat.paymentPercentage)}%`,
       stat.status === 'paid' ? 'Payé' : stat.status === 'partial' ? 'Partiel' : 'Non payé'
     ]);
