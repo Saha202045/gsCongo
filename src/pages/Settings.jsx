@@ -6,7 +6,7 @@ import PageHeader from "@/components/common/PageHeader";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Camera, X, Check, SlidersHorizontal } from "lucide-react";
+import { Camera, X, Check, SlidersHorizontal, Download, Upload } from "lucide-react";
 import { notify } from "@/lib/notify";
 
 export default function Settings() {
@@ -15,6 +15,8 @@ export default function Settings() {
   const [logoUrl, setLogoUrl] = useState("");
   const [themeKey, setThemeKey] = useState("navy");
   const [loading, setLoading] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [importing, setImporting] = useState(false);
 
   useEffect(() => {
     setSchoolName(settings.school_name || "");
@@ -36,6 +38,39 @@ export default function Settings() {
   };
 
   const removeLogo = () => setLogoUrl("");
+
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      const result = await window.electronAPI.db.export();
+      if (result.success) {
+        notify(`Sauvegarde enregistrée : ${result.path}`);
+      } else if (!result.canceled) {
+        notify(result.error || "Erreur lors de l'export", { variant: 'destructive' });
+      }
+    } catch (error) {
+      console.error('Erreur export:', error);
+      notify("Erreur lors de l'export", { variant: 'destructive' });
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleImport = async () => {
+    setImporting(true);
+    try {
+      const result = await window.electronAPI.db.import();
+      // En cas de succès, l'application redémarre automatiquement côté Electron
+      if (!result.success && !result.canceled) {
+        notify(result.error || "Erreur lors de l'import", { variant: 'destructive' });
+      }
+    } catch (error) {
+      console.error('Erreur import:', error);
+      notify("Erreur lors de l'import", { variant: 'destructive' });
+    } finally {
+      setImporting(false);
+    }
+  };
 
   const handleSave = async () => {
     setLoading(true);
@@ -153,6 +188,29 @@ export default function Settings() {
               );
             })}
           </div>
+        </div>
+
+        {/* Sauvegarde & Restauration */}
+        <div className="bg-white rounded-2xl border border-slate-100 p-6">
+          <h3 className="font-semibold text-slate-800 mb-1">Sauvegarde & Restauration</h3>
+          <p className="text-xs text-slate-500 mb-4">
+            Les données sont stockées uniquement sur cet ordinateur. Exportez une sauvegarde pour la garder en lieu sûr
+            ou la transférer sur un autre PC, puis importez-la là-bas pour retrouver tout votre travail.
+          </p>
+
+          <div className="flex flex-col sm:flex-row gap-3">
+            <Button type="button" variant="outline" onClick={handleExport} disabled={exporting} className="gap-2">
+              <Download className="w-4 h-4" />
+              {exporting ? "Export en cours..." : "Exporter la base de données"}
+            </Button>
+            <Button type="button" variant="outline" onClick={handleImport} disabled={importing} className="gap-2">
+              <Upload className="w-4 h-4" />
+              {importing ? "Import en cours..." : "Importer une sauvegarde"}
+            </Button>
+          </div>
+          <p className="text-xs text-amber-600 mt-3">
+            L'import remplace toutes les données actuelles par celles du fichier choisi et redémarre l'application.
+          </p>
         </div>
 
         <div className="flex justify-end">

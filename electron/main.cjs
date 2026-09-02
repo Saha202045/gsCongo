@@ -1,5 +1,5 @@
 const { autoUpdater } = require('electron-updater');
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const initSqlJs = require('sql.js');
@@ -505,5 +505,91 @@ ipcMain.handle('db:delete', (event, { table, id }) => {
   } catch (error) {
     console.error('Erreur DELETE:', error);
     return { data: null, error: error.message };
+  }
+});
+
+// Copie le fichier .sqlite vers un emplacement choisi par l'utilisateur (clé USB, cloud, etc.)
+ipcMain.handle('db:export', async () => {
+  try {
+    saveDatabase();
+
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: 'Exporter la base de données',
+      defaultPath: `gsCongo-sauvegarde-${new Date().toISOString().slice(0, 10)}.sqlite`,
+      filters: [{ name: 'Base de données SQLite', extensions: ['sqlite'] }]
+    });
+
+    if (result.canceled || !result.filePath) {
+      return { success: false, canceled: true };
+    }
+
+    fs.copyFileSync(dbPath, result.filePath);
+    return { success: true, path: result.filePath };
+  } catch (error) {
+    console.error('Erreur export:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+// Remplace la base actuelle par un fichier .sqlite sélectionné par l'utilisateur, puis relance
+// l'app pour que la base importée soit rechargée proprement (tables, migrations, etc.)
+ipcMain.handle('db:import', async () => {
+  try {
+    const openResult = await dialog.showOpenDialog(mainWindow, {
+      title: 'Importer une sauvegarde',
+      properties: ['openFile'],
+      filters: [{ name: 'Base de données SQLite', extensions: ['sqlite'] }]
+    });
+
+    if (openResult.canceled || openResult.filePaths.length === 0) {
+      return { success: false, canceled: true };
+    }
+
+    const sourcePath = openResult.filePaths[0];
+
+    // Validation : le fichier doit être une base SQLite lisible ET contenir les tables gsCongo
+    // (sinon on accepterait n'importe quel .sqlite d'une autre appli et on écraserait la base
+    // actuelle par une base vide de notre point de vue, sans que l'utilisateur s'en rende compte).
+    try {
+      const fileBuffer = fs.readFileSync(sourcePath);
+      const testDb = new SQL.Database(fileBuffer);
+      const result = testDb.exec("SELECT name FROM sqlite_master WHERE type='table'");
+      const tableNames = result.length > 0 ? result[0].values.map(row => row[0]) : [];
+      testDb.close();
+
+      const requiredTables = ['students', 'classes', 'teachers'];
+      const missing = requiredTables.filter(t => !tableNames.includes(t));
+      if (missing.length > 0) {
+        return { success: false, error: "Ce fichier ne semble pas être une sauvegarde de gsCongo (tables attendues introuvables)." };
+      }
+    } catch {
+      return { success: false, error: "Le fichier sélectionné n'est pas une sauvegarde valide." };
+    }
+
+    const confirmResult = await dialog.showMessageBox(mainWindow, {
+      type: 'warning',
+      buttons: ['Annuler', 'Remplacer'],
+      defaultId: 0,
+      cancelId: 0,
+      title: 'Remplacer les données actuelles ?',
+      message: 'Cette action va remplacer toutes les données actuelles par celles de la sauvegarde.',
+      detail: "L'application va redémarrer juste après. Cette action est irréversible."
+    });
+
+    if (confirmResult.response !== 1) {
+      return { success: false, canceled: true };
+    }
+
+    if (db) {
+      db.close();
+    }
+    fs.copyFileSync(sourcePath, dbPath);
+
+    app.relaunch();
+    app.exit(0);
+    return { success: true };
+  } catch (error) {
+    console.error('Erreur import:', error);
+    return { success: false, error: error.message };
   }
 });

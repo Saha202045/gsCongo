@@ -1,7 +1,7 @@
 {
   "name": "gscongo",
   "private": true,
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "Système de gestion scolaire EduGestion",
   "author": "Sahadath Albath",
   "type": "module",
