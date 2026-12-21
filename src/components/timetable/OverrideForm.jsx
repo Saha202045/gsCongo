@@ -8,6 +8,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { CalendarClock, RotateCcw, Ban } from "lucide-react";
 import { findConflictForDate } from "@/lib/timetableSchedule";
 import { notify } from "@/lib/notify";
+import FieldError from "@/components/common/FieldError";
+import { cn } from "@/lib/utils";
 
 export default function OverrideForm({
   open,
@@ -30,12 +32,14 @@ export default function OverrideForm({
   const [classSubjectId, setClassSubjectId] = useState("");
   const [room, setRoom] = useState("");
   const [loading, setLoading] = useState(false);
+  const [errors, setErrors] = useState({});
 
   useEffect(() => {
     if (open) {
       setClassSubjectId(existingOverride?.class_subject_id || "");
       setRoom(existingOverride?.room || "");
     }
+    setErrors({});
   }, [open, existingOverride]);
 
   const selectedClassSubject = classSubjectsForClass.find(cs => cs.id === classSubjectId);
@@ -94,9 +98,11 @@ export default function OverrideForm({
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!classSubjectId) {
+      setErrors({ classSubjectId: "La matière est obligatoire" });
       notify("Veuillez sélectionner une matière (ou choisir « Pas de cours ce jour »)");
       return;
     }
+    setErrors({});
     saveOverride(classSubjectId);
   };
 
@@ -141,8 +147,8 @@ export default function OverrideForm({
             <>
               <div>
                 <Label>Matière *</Label>
-                <Select value={classSubjectId} onValueChange={setClassSubjectId}>
-                  <SelectTrigger>
+                <Select value={classSubjectId} onValueChange={(value) => { setClassSubjectId(value); setErrors({}); }}>
+                  <SelectTrigger className={cn(errors.classSubjectId && "border-red-500 focus:ring-red-500")}>
                     <SelectValue placeholder="Sélectionner une matière" />
                   </SelectTrigger>
                   <SelectContent>
@@ -153,6 +159,7 @@ export default function OverrideForm({
                     ))}
                   </SelectContent>
                 </Select>
+                <FieldError message={errors.classSubjectId} />
               </div>
 
               <div className="p-3 bg-slate-50 rounded-lg border text-sm">

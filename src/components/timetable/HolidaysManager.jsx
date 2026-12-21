@@ -8,6 +8,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { CalendarOff, Plus, Trash2, Edit } from "lucide-react";
 import { notify } from "@/lib/notify";
 import { useConfirm } from "@/contexts/ConfirmContext";
+import FieldError from "@/components/common/FieldError";
+import { cn } from "@/lib/utils";
 
 const COUNTRY_STORAGE_KEY = "edugestion_country";
 
@@ -38,6 +40,7 @@ export default function HolidaysManager({ open, onClose, onChange, referenceYear
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState({ label: "", start_date: "", end_date: "" });
   const [loading, setLoading] = useState(false);
+  const [errors, setErrors] = useState({});
 
   useEffect(() => {
     if (open) loadHolidays();
@@ -56,20 +59,35 @@ export default function HolidaysManager({ open, onClose, onChange, referenceYear
   const resetForm = () => {
     setForm({ label: "", start_date: "", end_date: "" });
     setEditingId(null);
+    setErrors({});
   };
 
   const startEdit = (holiday) => {
     setEditingId(holiday.id);
     setForm({ label: holiday.label, start_date: holiday.start_date, end_date: holiday.end_date || "" });
+    setErrors({});
+  };
+
+  const validate = () => {
+    const newErrors = {};
+    if (!form.label.trim()) newErrors.label = "Le libellé est obligatoire";
+    if (!form.start_date) newErrors.start_date = "La date de début est obligatoire";
+    if (form.end_date && form.start_date && form.end_date < form.start_date) {
+      newErrors.end_date = "La date de fin doit être après la date de début";
+    }
+    return newErrors;
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!form.label || !form.start_date) {
+
+    const newErrors = validate();
+    if (Object.keys(newErrors).length > 0) {
+      setErrors(newErrors);
       notify("Veuillez renseigner le libellé et la date");
       return;
     }
-
+    setErrors({});
     setLoading(true);
     try {
       const dataToSave = {
@@ -217,7 +235,9 @@ export default function HolidaysManager({ open, onClose, onChange, referenceYear
               value={form.label}
               onChange={(e) => setForm({ ...form, label: e.target.value })}
               placeholder="Ex: Vacances de Noël"
+              className={cn(errors.label && "border-red-500 focus-visible:ring-red-500")}
             />
+            <FieldError message={errors.label} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -226,7 +246,9 @@ export default function HolidaysManager({ open, onClose, onChange, referenceYear
                 type="date"
                 value={form.start_date}
                 onChange={(e) => setForm({ ...form, start_date: e.target.value })}
+                className={cn(errors.start_date && "border-red-500 focus-visible:ring-red-500")}
               />
+              <FieldError message={errors.start_date} />
             </div>
             <div>
               <Label>Date de fin</Label>
@@ -235,7 +257,9 @@ export default function HolidaysManager({ open, onClose, onChange, referenceYear
                 value={form.end_date}
                 onChange={(e) => setForm({ ...form, end_date: e.target.value })}
                 placeholder="Optionnel, pour une plage"
+                className={cn(errors.end_date && "border-red-500 focus-visible:ring-red-500")}
               />
+              <FieldError message={errors.end_date} />
             </div>
           </div>
           <div className="flex justify-end gap-2">

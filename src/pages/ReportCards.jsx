@@ -3,13 +3,14 @@ import { supabase } from "@/lib/database";
 import { useSchoolYear } from '@/contexts/SchoolYearContext';
 import { useSettings } from '@/contexts/SettingsContext';
 import PageHeader from "@/components/common/PageHeader";
-import { Receipt, Download } from "lucide-react";
+import { Receipt, Download, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card } from "@/components/ui/card";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { drawPdfHeader, drawPdfFooter, hexToRgb } from "@/lib/pdfBranding";
+import PrintableTable from "@/components/common/PrintableTable";
 import { getTheme } from "@/lib/themes";
 
 export default function ReportCards() {
@@ -25,6 +26,7 @@ export default function ReportCards() {
   const [grades, setGrades] = useState([]);
   const [subjects, setSubjects] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [printTableData, setPrintTableData] = useState(null);
 
   useEffect(() => {
     loadData();
@@ -185,6 +187,29 @@ export default function ReportCards() {
 
   const report = generateReportCard();
 
+  const handlePrintBulletin = () => {
+    if (!report) return;
+    setPrintTableData({
+      title: "Bulletin scolaire",
+      subtitleLines: [
+        `${report.student.first_name} ${report.student.last_name}`,
+        `${selectedTrimester} — Année ${selectedYear}`,
+        `Moyenne générale: ${report.generalAverage}/20`,
+        report.classRank ? `Rang: ${report.classRank}` : null
+      ].filter(Boolean),
+      headers: ['Matière', 'Coeff.', 'Interrogations', 'Devoirs', 'Examens', 'Moyenne', 'Points'],
+      rows: report.reportData.map(r => [
+        r.subject,
+        r.coefficient,
+        r.interrogations.join(', ') || '-',
+        r.devoirs.join(', ') || '-',
+        r.examens.join(', ') || '-',
+        r.average ? `${r.average}/20` : '-',
+        r.weighted
+      ])
+    });
+  };
+
   // ✅ Génération PDF du bulletin
   const generateBulletinPDF = () => {
     if (!report) return;
@@ -332,7 +357,6 @@ export default function ReportCards() {
     
     drawPdfFooter(doc);
 
-    // Télécharger
     const fileName = `bulletin-${report.student.last_name}-${selectedTrimester.replace(' ', '')}-${selectedYear}.pdf`;
     doc.save(fileName);
   };
@@ -402,13 +426,20 @@ export default function ReportCards() {
 
       {report ? (
         <>
-          <div className="mb-4">
-            <Button 
+          <div className="mb-4 flex gap-2">
+            <Button
               onClick={generateBulletinPDF}
               className="bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-primary-light)]"
             >
               <Download className="w-4 h-4 mr-2" />
               Télécharger le bulletin (PDF)
+            </Button>
+            <Button
+              onClick={handlePrintBulletin}
+              variant="outline"
+            >
+              <Printer className="w-4 h-4 mr-2" />
+              Imprimer
             </Button>
           </div>
 
@@ -508,6 +539,20 @@ export default function ReportCards() {
             Sélectionnez une classe, un élève et un trimestre pour générer le bulletin
           </p>
         </Card>
+      )}
+
+      {printTableData && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setPrintTableData(null)}>
+          <div className="bg-white rounded-lg max-w-5xl w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <PrintableTable
+              title={printTableData.title}
+              subtitleLines={printTableData.subtitleLines}
+              headers={printTableData.headers}
+              rows={printTableData.rows}
+              onClose={() => setPrintTableData(null)}
+            />
+          </div>
+        </div>
       )}
     </div>
   );

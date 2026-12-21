@@ -3,6 +3,7 @@ import { supabase } from "@/lib/database";
 import { useSchoolYear } from '@/contexts/SchoolYearContext';
 import { useSettings } from '@/contexts/SettingsContext';
 import { drawPdfHeader, drawPdfFooter, hexToRgb } from "@/lib/pdfBranding";
+import PrintableTable from "@/components/common/PrintableTable";
 import { getTheme } from "@/lib/themes";
 import { findConflictingSlot } from "@/lib/timetableConflict";
 import { getEffectiveEntry, getHolidayForDate, findConflictForDate } from "@/lib/timetableSchedule";
@@ -12,7 +13,7 @@ import PeriodsManager from "@/components/timetable/PeriodsManager";
 import HolidaysManager from "@/components/timetable/HolidaysManager";
 import SlotForm from "@/components/timetable/SlotForm";
 import OverrideForm from "@/components/timetable/OverrideForm";
-import { CalendarClock, Clock, CalendarOff, Plus, X, GripVertical, ChevronLeft, ChevronRight, Download } from "lucide-react";
+import { CalendarClock, Clock, CalendarOff, Plus, X, GripVertical, ChevronLeft, ChevronRight, Download, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
@@ -38,6 +39,7 @@ export default function Timetable() {
   const confirm = useConfirm();
   const [activeTab, setActiveTab] = useState("base"); // "base" | "calendar" | "teacher"
   const [isLoading, setIsLoading] = useState(true);
+  const [printTableData, setPrintTableData] = useState(null);
 
   const [classes, setClasses] = useState([]);
   const [teachers, setTeachers] = useState([]);
@@ -303,6 +305,32 @@ export default function Timetable() {
     });
   };
 
+  const buildBasePlanningTable = () => {
+    const head = ["Créneau", ...DAYS.map(d => d.label)];
+    const body = periods.map(period => {
+      const row = [periodLabel(period)];
+      DAYS.forEach(day => {
+        const slot = getBaseSlot(selectedClassId, day.value, period.id);
+        const cs = slot ? classSubjects.find(c => c.id === slot.class_subject_id) : null;
+        row.push(cellText(cs));
+      });
+      return row;
+    });
+    return { head, body };
+  };
+
+  const handlePrintBasePlanning = () => {
+    const cls = classes.find(c => c.id === selectedClassId);
+    if (!cls) return;
+    const { head, body } = buildBasePlanningTable();
+    setPrintTableData({
+      title: `Emploi du temps — ${cls.name}`,
+      subtitleLines: [`Année scolaire ${selectedYear} — Planning de base`],
+      headers: head,
+      rows: body
+    });
+  };
+
   const exportBasePlanningPDF = () => {
     const cls = classes.find(c => c.id === selectedClassId);
     if (!cls) return;
@@ -314,33 +342,14 @@ export default function Timetable() {
       settings
     });
 
-    const head = ["Créneau", ...DAYS.map(d => d.label)];
-    const body = periods.map(period => {
-      const row = [periodLabel(period)];
-      DAYS.forEach(day => {
-        const slot = getBaseSlot(selectedClassId, day.value, period.id);
-        const cs = slot ? classSubjects.find(c => c.id === slot.class_subject_id) : null;
-        row.push(cellText(cs));
-      });
-      return row;
-    });
+    const { head, body } = buildBasePlanningTable();
 
     pdfTable(doc, startY, head, body);
     drawPdfFooter(doc);
     doc.save(`emploi-du-temps-${cls.name.replace(/\s+/g, '-')}-${selectedYear}.pdf`);
   };
 
-  const exportWeekPDF = () => {
-    const cls = classes.find(c => c.id === selectedClassId);
-    if (!cls) return;
-
-    const doc = new jsPDF({ orientation: 'landscape' });
-    const startY = drawPdfHeader(doc, {
-      title: `Emploi du temps — ${cls.name}`,
-      subtitleLines: [`Semaine du ${format(weekDates[0], "d MMMM", { locale: fr })} au ${format(weekDates[5], "d MMMM yyyy", { locale: fr })}`],
-      settings
-    });
-
+  const buildWeekPlanningTable = () => {
     const head = ["Créneau", ...weekDates.map(d => format(d, "EEE d MMM", { locale: fr }))];
     const body = periods.map(period => {
       const row = [periodLabel(period)];
@@ -363,6 +372,33 @@ export default function Timetable() {
       });
       return row;
     });
+    return { head, body };
+  };
+
+  const handlePrintWeek = () => {
+    const cls = classes.find(c => c.id === selectedClassId);
+    if (!cls) return;
+    const { head, body } = buildWeekPlanningTable();
+    setPrintTableData({
+      title: `Emploi du temps — ${cls.name}`,
+      subtitleLines: [`Semaine du ${format(weekDates[0], "d MMMM", { locale: fr })} au ${format(weekDates[5], "d MMMM yyyy", { locale: fr })}`],
+      headers: head,
+      rows: body
+    });
+  };
+
+  const exportWeekPDF = () => {
+    const cls = classes.find(c => c.id === selectedClassId);
+    if (!cls) return;
+
+    const doc = new jsPDF({ orientation: 'landscape' });
+    const startY = drawPdfHeader(doc, {
+      title: `Emploi du temps — ${cls.name}`,
+      subtitleLines: [`Semaine du ${format(weekDates[0], "d MMMM", { locale: fr })} au ${format(weekDates[5], "d MMMM yyyy", { locale: fr })}`],
+      settings
+    });
+
+    const { head, body } = buildWeekPlanningTable();
 
     pdfTable(doc, startY, head, body);
     drawPdfFooter(doc);
@@ -528,6 +564,10 @@ export default function Timetable() {
               <Download className="w-4 h-4 mr-2" />
               Télécharger PDF
             </Button>
+            <Button variant="outline" onClick={handlePrintBasePlanning} disabled={!selectedClassId}>
+              <Printer className="w-4 h-4 mr-2" />
+              Imprimer
+            </Button>
           </div>
 
           {classSubjectsForSelectedClass.length === 0 ? (
@@ -619,10 +659,16 @@ export default function Timetable() {
               <Button variant="outline" onClick={goToday}>Aujourd'hui</Button>
               <Button variant="outline" size="icon" onClick={goNext}><ChevronRight className="w-4 h-4" /></Button>
               {calendarView === "week" && (
-                <Button variant="outline" onClick={exportWeekPDF} disabled={!selectedClassId}>
-                  <Download className="w-4 h-4 mr-2" />
-                  PDF
-                </Button>
+                <>
+                  <Button variant="outline" onClick={exportWeekPDF} disabled={!selectedClassId}>
+                    <Download className="w-4 h-4 mr-2" />
+                    PDF
+                  </Button>
+                  <Button variant="outline" onClick={handlePrintWeek} disabled={!selectedClassId}>
+                    <Printer className="w-4 h-4 mr-2" />
+                    Imprimer
+                  </Button>
+                </>
               )}
             </div>
           </div>
@@ -857,6 +903,20 @@ export default function Timetable() {
           existingOverride={activeOverrideCell.existingOverride}
           onSave={loadData}
         />
+      )}
+
+      {printTableData && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setPrintTableData(null)}>
+          <div className="bg-white rounded-lg max-w-5xl w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <PrintableTable
+              title={printTableData.title}
+              subtitleLines={printTableData.subtitleLines}
+              headers={printTableData.headers}
+              rows={printTableData.rows}
+              onClose={() => setPrintTableData(null)}
+            />
+          </div>
+        </div>
       )}
     </div>
   );

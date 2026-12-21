@@ -4,7 +4,8 @@ import { useSchoolYear } from '@/contexts/SchoolYearContext';
 import { useSearchParams, useNavigate } from "react-router-dom";
 import PageHeader from "@/components/common/PageHeader";
 import InvoicePrint from "@/components/payments/InvoicePrint";
-import { ArrowLeft, Receipt, Calendar, DollarSign, CreditCard, Printer } from "lucide-react";
+import PaymentForm from "@/components/payments/PaymentForm";
+import { ArrowLeft, Receipt, Calendar, DollarSign, CreditCard, Printer, Pencil, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -29,6 +30,7 @@ export default function StudentPaymentHistory() {
   const [classData, setClassData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [printPayment, setPrintPayment] = useState(null);
+  const [editingPayment, setEditingPayment] = useState(null);
 
   useEffect(() => {
     if (studentId) {
@@ -238,7 +240,6 @@ export default function StudentPaymentHistory() {
 
     drawPdfFooter(doc);
 
-    // Télécharger
     const fileName = `recu-${student.last_name}-${payment.receipt_number || payment.id}.pdf`;
     doc.save(fileName);
   };
@@ -464,21 +465,47 @@ export default function StudentPaymentHistory() {
                     )}
                   </div>
 
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => generatePaymentPDF(payment)}
-                    className="ml-4"
-                  >
-                    <Printer className="w-4 h-4 mr-2" />
-                    PDF
-                  </Button>
+                  <div className="flex flex-col gap-2 ml-4">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setEditingPayment(payment)}
+                    >
+                      <Pencil className="w-4 h-4 mr-2" />
+                      Modifier
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => generatePaymentPDF(payment)}
+                    >
+                      <FileText className="w-4 h-4 mr-2" />
+                      PDF
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setPrintPayment({ payment, student, classData, totalPaid, balance: remaining })}
+                    >
+                      <Printer className="w-4 h-4 mr-2" />
+                      Imprimer
+                    </Button>
+                  </div>
                 </div>
               </Card>
             ))}
           </div>
         )}
       </Card>
+
+      {/* Formulaire de modification d'un paiement */}
+      <PaymentForm
+        open={!!editingPayment}
+        onClose={() => setEditingPayment(null)}
+        payment={editingPayment}
+        studentId={studentId}
+        onSave={loadData}
+      />
 
       {/* Modal d'impression */}
       {printPayment && (

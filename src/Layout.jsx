@@ -97,9 +97,13 @@ export default function Layout({ children }) {
       {/* Mobile header */}
       <div className="lg:hidden fixed top-0 left-0 right-0 h-16 bg-white border-b border-slate-200 z-50 flex items-center justify-between px-4">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[var(--brand-primary)] to-[var(--brand-primary-light)] flex items-center justify-center">
-            <School className="w-5 h-5 text-white" />
-          </div>
+          {settings.logo_url ? (
+            <img src={settings.logo_url} alt="Logo" className="w-10 h-10 rounded-xl object-cover flex-shrink-0" />
+          ) : (
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[var(--brand-primary)] to-[var(--brand-primary-light)] flex items-center justify-center">
+              <School className="w-5 h-5 text-white" />
+            </div>
+          )}
           <span className="font-semibold text-slate-800">EduGestion</span>
         </div>
         <div className="flex items-center gap-1">
@@ -129,28 +133,30 @@ export default function Layout({ children }) {
         <div className="min-h-20 flex items-center justify-between px-6 py-3 border-b border-slate-100 flex-shrink-0">
           {!sidebarCollapsed && (
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[var(--brand-primary)] to-[var(--brand-primary-light)] flex items-center justify-center shadow-lg shadow-blue-900/20 flex-shrink-0">
-                <School className="w-6 h-6 text-white" />
-              </div>
+              {settings.logo_url ? (
+                <img src={settings.logo_url} alt="Logo" className="w-12 h-12 rounded-xl object-cover shadow-lg shadow-blue-900/20 flex-shrink-0" />
+              ) : (
+                <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[var(--brand-primary)] to-[var(--brand-primary-light)] flex items-center justify-center shadow-lg shadow-blue-900/20 flex-shrink-0">
+                  <School className="w-6 h-6 text-white" />
+                </div>
+              )}
               <div className="min-w-0">
                 <h1 className="font-bold text-lg text-slate-800">EduGestion</h1>
-                <p className="text-xs text-slate-500">Gestion Scolaire</p>
                 {settings.school_name && (
-                  <div className="flex items-center gap-1.5 mt-1">
-                    {settings.logo_url && (
-                      <img src={settings.logo_url} alt="" className="w-4 h-4 rounded object-cover flex-shrink-0" />
-                    )}
-                    <p className="text-[11px] text-slate-400 truncate">{settings.school_name}</p>
-                  </div>
+                  <p className="text-xs font-medium truncate text-[var(--brand-primary)]">{settings.school_name}</p>
                 )}
               </div>
             </div>
           )}
           
           {sidebarCollapsed && (
-            <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[var(--brand-primary)] to-[var(--brand-primary-light)] flex items-center justify-center shadow-lg shadow-blue-900/20 mx-auto">
-              <School className="w-6 h-6 text-white" />
-            </div>
+            settings.logo_url ? (
+              <img src={settings.logo_url} alt="Logo" className="w-12 h-12 rounded-xl object-cover shadow-lg shadow-blue-900/20 mx-auto" />
+            ) : (
+              <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[var(--brand-primary)] to-[var(--brand-primary-light)] flex items-center justify-center shadow-lg shadow-blue-900/20 mx-auto">
+                <School className="w-6 h-6 text-white" />
+              </div>
+            )
           )}
 
           <button

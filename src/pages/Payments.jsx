@@ -5,7 +5,7 @@ import StatCard from "@/components/common/StatCard";
 import EmptyState from "@/components/common/EmptyState";
 import PaymentForm from "@/components/payments/PaymentForm";
 import InvoicePrint from "@/components/payments/InvoicePrint";
-import { CreditCard, Search, DollarSign, AlertCircle, CheckCircle, Plus, History, Download, FileText } from "lucide-react";
+import { CreditCard, Search, DollarSign, AlertCircle, CheckCircle, Plus, History, Download, FileText, Printer } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -18,6 +18,7 @@ import autoTable from "jspdf-autotable";
 import { useSchoolYear } from '@/contexts/SchoolYearContext';
 import { useSettings } from '@/contexts/SettingsContext';
 import { drawPdfHeader, drawPdfFooter, hexToRgb } from "@/lib/pdfBranding";
+import PrintableTable from "@/components/common/PrintableTable";
 import { getTheme } from "@/lib/themes";
 import { formatAmount } from "@/lib/formatNumber";
 
@@ -36,6 +37,7 @@ export default function Payments() {
   const [selectedPayment, setSelectedPayment] = useState(null);
   const [selectedStudentId, setSelectedStudentId] = useState(null);
   const [printPayment, setPrintPayment] = useState(null);
+  const [printTableData, setPrintTableData] = useState(null);
   const [search, setSearch] = useState("");
   const [classFilter, setClassFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -164,6 +166,26 @@ export default function Payments() {
     );
   }
 
+  const buildPaymentsTableRows = () => filteredStats.map(stat => [
+    stat.student.matricule || '-',
+    `${stat.student.first_name} ${stat.student.last_name}`,
+    stat.class?.name || '-',
+    `${formatAmount(stat.tuitionFee)} F`,
+    `${formatAmount(stat.totalPaid)} F`,
+    `${formatAmount(Math.max(0, stat.remaining))} F`,
+    `${Math.round(stat.paymentPercentage)}%`,
+    stat.status === 'paid' ? 'Payé' : stat.status === 'partial' ? 'Partiel' : 'Non payé'
+  ]);
+
+  const handlePrintTable = () => {
+    setPrintTableData({
+      title: "Suivi des paiements",
+      subtitleLines: [`Année scolaire: ${selectedYear}`, `Total élèves: ${filteredStats.length}`],
+      headers: ['Matricule', 'Élève', 'Classe', 'Frais annuels', 'Payé', 'Reste', 'Prog.', 'Statut'],
+      rows: buildPaymentsTableRows()
+    });
+  };
+
     // ✅ Export PDF des paiements
   const exportPDF = () => {
     const doc = new jsPDF();
@@ -189,16 +211,7 @@ export default function Payments() {
     doc.text(`Total encaissé: ${formatAmount(totalPaid)} FCFA`, 75, 48);
     doc.text(`Reste à payer: ${formatAmount(totalRemaining)} FCFA`, 140, 48);
 
-    const tableData = filteredStats.map(stat => [
-      stat.student.matricule || '-',
-      `${stat.student.first_name} ${stat.student.last_name}`,
-      stat.class?.name || '-',
-      `${formatAmount(stat.tuitionFee)} F`,
-      `${formatAmount(stat.totalPaid)} F`,
-      `${formatAmount(Math.max(0, stat.remaining))} F`,
-      `${Math.round(stat.paymentPercentage)}%`,
-      stat.status === 'paid' ? 'Payé' : stat.status === 'partial' ? 'Partiel' : 'Non payé'
-    ]);
+    const tableData = buildPaymentsTableRows();
 
     const [themeR, themeG, themeB] = hexToRgb(getTheme(settings?.theme_key).primary);
     autoTable(doc, {
@@ -343,6 +356,10 @@ export default function Payments() {
           <FileText className="w-4 h-4 mr-2" />
           PDF
         </Button>
+        <Button onClick={handlePrintTable} variant="outline">
+          <Printer className="w-4 h-4 mr-2" />
+          Imprimer
+        </Button>
       </div>
 
       {/* Tableau des élèves */}
@@ -469,6 +486,21 @@ export default function Payments() {
               totalPaid={printPayment.totalPaid}
               balance={printPayment.balance}
               onClose={() => setPrintPayment(null)}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Dialog d'impression du tableau */}
+      {printTableData && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setPrintTableData(null)}>
+          <div className="bg-white rounded-lg max-w-5xl w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <PrintableTable
+              title={printTableData.title}
+              subtitleLines={printTableData.subtitleLines}
+              headers={printTableData.headers}
+              rows={printTableData.rows}
+              onClose={() => setPrintTableData(null)}
             />
           </div>
         </div>

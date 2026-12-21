@@ -6,10 +6,13 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { BellPlus } from "lucide-react";
 import { notify } from "@/lib/notify";
+import FieldError from "@/components/common/FieldError";
+import { cn } from "@/lib/utils";
 
 export default function ReminderForm({ open, onClose, reminder, onSave }) {
   const [form, setForm] = useState({ title: "", message: "", date: "", time: "" });
   const [loading, setLoading] = useState(false);
+  const [errors, setErrors] = useState({});
 
   useEffect(() => {
     if (open) {
@@ -31,15 +34,27 @@ export default function ReminderForm({ open, onClose, reminder, onSave }) {
         });
       }
     }
+    setErrors({});
   }, [open, reminder]);
+
+  const validate = () => {
+    const newErrors = {};
+    if (!form.title.trim()) newErrors.title = "Le titre est obligatoire";
+    if (!form.date) newErrors.date = "La date est obligatoire";
+    if (!form.time) newErrors.time = "L'heure est obligatoire";
+    return newErrors;
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!form.title || !form.date || !form.time) {
-      notify("Veuillez renseigner le titre, la date et l'heure du rappel");
+
+    const newErrors = validate();
+    if (Object.keys(newErrors).length > 0) {
+      setErrors(newErrors);
+      notify("Veuillez remplir les champs obligatoires");
       return;
     }
-
+    setErrors({});
     setLoading(true);
     try {
       const dataToSave = {
@@ -86,7 +101,9 @@ export default function ReminderForm({ open, onClose, reminder, onSave }) {
               value={form.title}
               onChange={(e) => setForm({ ...form, title: e.target.value })}
               placeholder="Ex: Inscrire le nouvel élève"
+              className={cn(errors.title && "border-red-500 focus-visible:ring-red-500")}
             />
+            <FieldError message={errors.title} />
           </div>
 
           <div>
@@ -106,7 +123,9 @@ export default function ReminderForm({ open, onClose, reminder, onSave }) {
                 type="date"
                 value={form.date}
                 onChange={(e) => setForm({ ...form, date: e.target.value })}
+                className={cn(errors.date && "border-red-500 focus-visible:ring-red-500")}
               />
+              <FieldError message={errors.date} />
             </div>
             <div>
               <Label>Heure *</Label>
@@ -114,7 +133,9 @@ export default function ReminderForm({ open, onClose, reminder, onSave }) {
                 type="time"
                 value={form.time}
                 onChange={(e) => setForm({ ...form, time: e.target.value })}
+                className={cn(errors.time && "border-red-500 focus-visible:ring-red-500")}
               />
+              <FieldError message={errors.time} />
             </div>
           </div>
 

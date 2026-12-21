@@ -8,6 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Calendar, Award } from "lucide-react";
 import { notify } from "@/lib/notify";
+import FieldError from "@/components/common/FieldError";
+import { cn } from "@/lib/utils";
 
 const gradeTypes = ["Devoir", "Examen", "Interrogation", "Participation"];
 const trimesters = ["Trimestre 1", "Trimestre 2", "Trimestre 3"];
@@ -28,6 +30,7 @@ export default function GradeForm({ open, onClose, grade, onSave }) {
   });
   
   const [loading, setLoading] = useState(false);
+  const [errors, setErrors] = useState({});
   const [allStudents, setAllStudents] = useState([]); // ✅ Tous les élèves
   const [allSubjects, setAllSubjects] = useState([]); // ✅ Toutes les matières
   const [classes, setClasses] = useState([]);
@@ -67,6 +70,7 @@ export default function GradeForm({ open, onClose, grade, onSave }) {
         comment: ""
       });
     }
+    setErrors({});
   }, [grade, open, selectedYear]);
 
   // ✅ Filtrer les élèves et matières quand la classe change
@@ -141,8 +145,32 @@ export default function GradeForm({ open, onClose, grade, onSave }) {
     setClasses(classesRes.data || []);
   };
 
+  const validate = () => {
+    const newErrors = {};
+    if (!formData.class_id) newErrors.class_id = "La classe est obligatoire";
+    if (!formData.student_id) newErrors.student_id = "L'élève est obligatoire";
+    if (!formData.subject_id) newErrors.subject_id = "La matière est obligatoire";
+    if (formData.grade === "" || formData.grade === null) {
+      newErrors.grade = "La note est obligatoire";
+    } else {
+      const gradeValue = parseFloat(formData.grade);
+      if (isNaN(gradeValue) || gradeValue < 0 || gradeValue > 20) newErrors.grade = "La note doit être entre 0 et 20";
+    }
+    if (!formData.grade_type) newErrors.grade_type = "Le type est obligatoire";
+    if (!formData.trimester) newErrors.trimester = "Le trimestre est obligatoire";
+    return newErrors;
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    const newErrors = validate();
+    if (Object.keys(newErrors).length > 0) {
+      setErrors(newErrors);
+      notify('Veuillez remplir les champs obligatoires', { variant: 'destructive' });
+      return;
+    }
+    setErrors({});
     setLoading(true);
 
     try {
@@ -215,12 +243,11 @@ export default function GradeForm({ open, onClose, grade, onSave }) {
           {/* ✅ 1. CLASSE EN PREMIER */}
           <div>
             <Label>1. Classe *</Label>
-            <Select 
-              required
-              value={formData.class_id} 
+            <Select
+              value={formData.class_id}
               onValueChange={(value) => setFormData({ ...formData, class_id: value, student_id: "", subject_id: "" })}
             >
-              <SelectTrigger className="border-2 border-[var(--brand-primary)]">
+              <SelectTrigger className={cn("border-2 border-[var(--brand-primary)]", errors.class_id && "border-red-500 focus:ring-red-500")}>
                 <SelectValue placeholder="Sélectionnez d'abord une classe" />
               </SelectTrigger>
               <SelectContent>
@@ -237,21 +264,24 @@ export default function GradeForm({ open, onClose, grade, onSave }) {
                 )}
               </SelectContent>
             </Select>
-            <p className="text-xs text-slate-500 mt-1">
-              Commencez par sélectionner la classe
-            </p>
+            {errors.class_id ? (
+              <FieldError message={errors.class_id} />
+            ) : (
+              <p className="text-xs text-slate-500 mt-1">
+                Commencez par sélectionner la classe
+              </p>
+            )}
           </div>
 
           {/* ✅ 2. ÉLÈVE (filtré par classe) */}
           <div>
             <Label>2. Élève *</Label>
-            <Select 
-              required
-              value={formData.student_id} 
+            <Select
+              value={formData.student_id}
               onValueChange={(value) => setFormData({ ...formData, student_id: value })}
               disabled={!formData.class_id}
             >
-              <SelectTrigger>
+              <SelectTrigger className={cn(errors.student_id && "border-red-500 focus:ring-red-500")}>
                 <SelectValue placeholder={formData.class_id ? "Sélectionner un élève" : "Sélectionnez d'abord une classe"} />
               </SelectTrigger>
               <SelectContent>
@@ -273,7 +303,8 @@ export default function GradeForm({ open, onClose, grade, onSave }) {
                 )}
               </SelectContent>
             </Select>
-            {formData.class_id && (
+            <FieldError message={errors.student_id} />
+            {formData.class_id && !errors.student_id && (
               <p className="text-xs text-slate-500 mt-1">
                 {filteredStudents.length} élève(s) dans cette classe
               </p>
@@ -283,13 +314,12 @@ export default function GradeForm({ open, onClose, grade, onSave }) {
           {/* ✅ 3. MATIÈRE (filtrée par classe) */}
           <div>
             <Label>3. Matière *</Label>
-            <Select 
-              required
-              value={formData.subject_id} 
+            <Select
+              value={formData.subject_id}
               onValueChange={(value) => setFormData({ ...formData, subject_id: value })}
               disabled={!formData.class_id}
             >
-              <SelectTrigger>
+              <SelectTrigger className={cn(errors.subject_id && "border-red-500 focus:ring-red-500")}>
                 <SelectValue placeholder={formData.class_id ? "Sélectionner une matière" : "Sélectionnez d'abord une classe"} />
               </SelectTrigger>
               <SelectContent>
@@ -312,7 +342,8 @@ export default function GradeForm({ open, onClose, grade, onSave }) {
                 )}
               </SelectContent>
             </Select>
-            {formData.class_id && (
+            <FieldError message={errors.subject_id} />
+            {formData.class_id && !errors.subject_id && (
               <p className="text-xs text-slate-500 mt-1">
                 {filteredSubjects.length} matière(s) dans cette classe
               </p>
@@ -324,7 +355,6 @@ export default function GradeForm({ open, onClose, grade, onSave }) {
             <div>
               <Label>Note /20 *</Label>
               <Input
-                required
                 type="number"
                 step="0.25"
                 min="0"
@@ -332,20 +362,24 @@ export default function GradeForm({ open, onClose, grade, onSave }) {
                 value={formData.grade}
                 onChange={(e) => setFormData({ ...formData, grade: e.target.value })}
                 placeholder="15.5"
+                className={cn(errors.grade && "border-red-500 focus-visible:ring-red-500")}
               />
-              <p className="text-xs text-slate-500 mt-1">
-                Entre 0 et 20
-              </p>
+              {errors.grade ? (
+                <FieldError message={errors.grade} />
+              ) : (
+                <p className="text-xs text-slate-500 mt-1">
+                  Entre 0 et 20
+                </p>
+              )}
             </div>
 
             <div>
               <Label>Type *</Label>
-              <Select 
-                required
-                value={formData.grade_type} 
+              <Select
+                value={formData.grade_type}
                 onValueChange={(value) => setFormData({ ...formData, grade_type: value })}
               >
-                <SelectTrigger>
+                <SelectTrigger className={cn(errors.grade_type && "border-red-500 focus:ring-red-500")}>
                   <SelectValue placeholder="Type" />
                 </SelectTrigger>
                 <SelectContent>
@@ -354,16 +388,16 @@ export default function GradeForm({ open, onClose, grade, onSave }) {
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError message={errors.grade_type} />
             </div>
 
             <div>
               <Label>Trimestre *</Label>
-              <Select 
-                required
-                value={formData.trimester} 
+              <Select
+                value={formData.trimester}
                 onValueChange={(value) => setFormData({ ...formData, trimester: value })}
               >
-                <SelectTrigger>
+                <SelectTrigger className={cn(errors.trimester && "border-red-500 focus:ring-red-500")}>
                   <SelectValue placeholder="Trimestre" />
                 </SelectTrigger>
                 <SelectContent>
@@ -372,6 +406,7 @@ export default function GradeForm({ open, onClose, grade, onSave }) {
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError message={errors.trimester} />
             </div>
           </div>
 

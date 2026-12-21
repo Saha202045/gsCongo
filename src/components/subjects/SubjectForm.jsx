@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { BookMarked } from "lucide-react";
 import { notify } from "@/lib/notify";
+import FieldError from "@/components/common/FieldError";
+import { cn } from "@/lib/utils";
 
 export default function SubjectForm({ open, onClose, subject, onSave }) {
   const [formData, setFormData] = useState({
@@ -14,6 +16,7 @@ export default function SubjectForm({ open, onClose, subject, onSave }) {
     hours_per_week: ""
   });
   const [loading, setLoading] = useState(false);
+  const [errors, setErrors] = useState({});
 
   useEffect(() => {
     if (subject) {
@@ -25,10 +28,25 @@ export default function SubjectForm({ open, onClose, subject, onSave }) {
     } else {
       setFormData({ name: "", code: "", hours_per_week: "" });
     }
+    setErrors({});
   }, [subject, open]);
+
+  const validate = () => {
+    const newErrors = {};
+    if (!formData.name.trim()) newErrors.name = "Le nom de la matière est obligatoire";
+    return newErrors;
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    const newErrors = validate();
+    if (Object.keys(newErrors).length > 0) {
+      setErrors(newErrors);
+      notify('Veuillez remplir les champs obligatoires', { variant: 'destructive' });
+      return;
+    }
+    setErrors({});
     setLoading(true);
 
     try {
@@ -77,11 +95,12 @@ export default function SubjectForm({ open, onClose, subject, onSave }) {
           <div>
             <Label>Nom de la matière *</Label>
             <Input
-              required
               value={formData.name}
               onChange={(e) => setFormData({ ...formData, name: e.target.value })}
               placeholder="Ex: Mathématiques"
+              className={cn(errors.name && "border-red-500 focus-visible:ring-red-500")}
             />
+            <FieldError message={errors.name} />
           </div>
 
           <div>

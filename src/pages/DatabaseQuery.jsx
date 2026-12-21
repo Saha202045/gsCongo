@@ -3,7 +3,7 @@ import { supabase } from "@/lib/database";
 import PageHeader from "@/components/common/PageHeader";
 import {
   Database, Download, Play, FileText, Filter, Plus, X,
-  Trash2, Save, FolderOpen, Link2, Search, Eye, AlertCircle, Columns
+  Trash2, Save, FolderOpen, Link2, Search, Eye, AlertCircle, Columns, Printer
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -14,6 +14,7 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { useSettings } from '@/contexts/SettingsContext';
 import { drawPdfHeader, drawPdfFooter, hexToRgb } from "@/lib/pdfBranding";
+import PrintableTable from "@/components/common/PrintableTable";
 import { getTheme } from "@/lib/themes";
 import { notify } from "@/lib/notify";
 import { useConfirm } from "@/contexts/ConfirmContext";
@@ -36,6 +37,7 @@ export default function DatabaseQuery() {
   const [savedQueries, setSavedQueries] = useState([]);
   const [currentQueryName, setCurrentQueryName] = useState("");
   const [queryError, setQueryError] = useState("");
+  const [printTableData, setPrintTableData] = useState(null);
 
   // Configuration des tables et colonnes
   const tableConfig = {
@@ -448,6 +450,31 @@ export default function DatabaseQuery() {
     setQueryError("");
   };
 
+  const buildQueryResultsTable = () => {
+    const firstItem = queryResults[0];
+    const columns = Object.keys(firstItem).slice(0, 8);
+    const headers = columns.map(col => col.replace(/__/g, '.').replace(/_/g, ' ').toUpperCase());
+    const rows = queryResults.map(item =>
+      columns.map(col => {
+        const value = item[col];
+        if (value === null || value === undefined) return '-';
+        return String(value).substring(0, 50);
+      })
+    );
+    return { headers, rows };
+  };
+
+  const handlePrintTable = () => {
+    if (queryResults.length === 0) return;
+    const { headers, rows } = buildQueryResultsTable();
+    setPrintTableData({
+      title: 'Résultats de requête',
+      subtitleLines: [`Résultats: ${queryResults.length} enregistrement(s)`],
+      headers,
+      rows
+    });
+  };
+
   const exportToPDF = () => {
     if (queryResults.length === 0) return;
 
@@ -462,16 +489,7 @@ export default function DatabaseQuery() {
       settings
     });
 
-    const firstItem = queryResults[0];
-    const columns = Object.keys(firstItem).slice(0, 8);
-    const headers = columns.map(col => col.replace(/__/g, '.').replace(/_/g, ' ').toUpperCase());
-    const rows = queryResults.map(item => 
-      columns.map(col => {
-        const value = item[col];
-        if (value === null || value === undefined) return '-';
-        return String(value).substring(0, 50);
-      })
-    );
+    const { headers, rows } = buildQueryResultsTable();
 
     const [themeR, themeG, themeB] = hexToRgb(getTheme(settings?.theme_key).primary);
     doc.autoTable({
@@ -946,6 +964,10 @@ export default function DatabaseQuery() {
                 <FileText className="w-4 h-4 mr-2" />
                 PDF
               </Button>
+              <Button onClick={handlePrintTable} variant="outline">
+                <Printer className="w-4 h-4 mr-2" />
+                Imprimer
+              </Button>
             </div>
           </div>
 
@@ -983,6 +1005,20 @@ export default function DatabaseQuery() {
             )}
           </div>
         </Card>
+      )}
+
+      {printTableData && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setPrintTableData(null)}>
+          <div className="bg-white rounded-lg max-w-5xl w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <PrintableTable
+              title={printTableData.title}
+              subtitleLines={printTableData.subtitleLines}
+              headers={printTableData.headers}
+              rows={printTableData.rows}
+              onClose={() => setPrintTableData(null)}
+            />
+          </div>
+        </div>
       )}
     </div>
   );

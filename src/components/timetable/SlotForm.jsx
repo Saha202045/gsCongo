@@ -9,6 +9,8 @@ import { CalendarClock, Trash2 } from "lucide-react";
 import { findConflictingSlot } from "@/lib/timetableConflict";
 import { notify } from "@/lib/notify";
 import { useConfirm } from "@/contexts/ConfirmContext";
+import FieldError from "@/components/common/FieldError";
+import { cn } from "@/lib/utils";
 
 export default function SlotForm({
   open,
@@ -30,12 +32,14 @@ export default function SlotForm({
   const [classSubjectId, setClassSubjectId] = useState("");
   const [room, setRoom] = useState("");
   const [loading, setLoading] = useState(false);
+  const [errors, setErrors] = useState({});
 
   useEffect(() => {
     if (open) {
       setClassSubjectId(existingSlot?.class_subject_id || "");
       setRoom(existingSlot?.room || "");
     }
+    setErrors({});
   }, [open, existingSlot]);
 
   const selectedClassSubject = classSubjectsForClass.find(cs => cs.id === classSubjectId);
@@ -43,9 +47,11 @@ export default function SlotForm({
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!classSubjectId) {
+      setErrors({ classSubjectId: "La matière est obligatoire" });
       notify("Veuillez sélectionner une matière");
       return;
     }
+    setErrors({});
 
     setLoading(true);
     try {
@@ -132,8 +138,8 @@ export default function SlotForm({
             <>
               <div>
                 <Label>Matière *</Label>
-                <Select value={classSubjectId} onValueChange={setClassSubjectId}>
-                  <SelectTrigger>
+                <Select value={classSubjectId} onValueChange={(value) => { setClassSubjectId(value); setErrors({}); }}>
+                  <SelectTrigger className={cn(errors.classSubjectId && "border-red-500 focus:ring-red-500")}>
                     <SelectValue placeholder="Sélectionner une matière" />
                   </SelectTrigger>
                   <SelectContent>
@@ -144,6 +150,7 @@ export default function SlotForm({
                     ))}
                   </SelectContent>
                 </Select>
+                <FieldError message={errors.classSubjectId} />
               </div>
 
               <div className="p-3 bg-slate-50 rounded-lg border text-sm">

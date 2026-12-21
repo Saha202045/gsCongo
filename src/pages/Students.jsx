@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { useSchoolYear } from '@/contexts/SchoolYearContext';
 import { useSettings } from '@/contexts/SettingsContext';
 import { drawPdfHeader, drawPdfFooter, hexToRgb } from "@/lib/pdfBranding";
+import PrintableTable from "@/components/common/PrintableTable";
 import { getTheme } from "@/lib/themes";
 import { supabase } from "@/lib/database";
 import PageHeader from "@/components/common/PageHeader";
@@ -9,7 +10,7 @@ import DataTable from "@/components/common/DataTable";
 import EmptyState from "@/components/common/EmptyState";
 import StudentForm from "@/components/students/StudentForm";
 import ColumnCustomizer from "@/components/common/ColumnCustomizer";
-import { GraduationCap, Search, Edit, Trash2, Download, FileText } from "lucide-react";
+import { GraduationCap, Search, Edit, Trash2, Download, FileText, Printer } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -35,6 +36,7 @@ export default function Students() {
   const [classes, setClasses] = useState([]);
   const [payments, setPayments] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [printTableData, setPrintTableData] = useState(null);
 
   // Gestion des colonnes visibles
   const [visibleColumns, setVisibleColumns] = useState(() => {
@@ -298,6 +300,46 @@ export default function Students() {
   // ✅ Filtrer les colonnes à afficher
   const columns = allColumns.filter(col => visibleColumns.includes(col.key));
 
+  // ✅ Colonnes/lignes texte partagées entre l'export PDF et l'impression
+  const buildStudentsExportColumns = () => columns.filter(col => col.key !== 'actions' && col.key !== 'photo');
+
+  const buildStudentsTableRows = (exportColumns) => filteredStudents.map(student => {
+    return exportColumns.map(col => {
+      // Extraire le texte de la cellule
+      const cellContent = col.cell(student);
+
+      // Gérer différents types de contenu
+      if (typeof cellContent === 'string' || typeof cellContent === 'number') {
+        return cellContent;
+      }
+
+      // Pour les éléments React, extraire le texte
+      if (cellContent?.props?.children) {
+        const children = cellContent.props.children;
+        if (Array.isArray(children)) {
+          return children.map(child => {
+            if (typeof child === 'string' || typeof child === 'number') return child;
+            if (child?.props?.children) return child.props.children;
+            return '';
+          }).join(' ');
+        }
+        return String(children);
+      }
+
+      return '-';
+    });
+  });
+
+  const handlePrintTable = () => {
+    const exportColumns = buildStudentsExportColumns();
+    setPrintTableData({
+      title: "Liste des élèves",
+      subtitleLines: [`Année scolaire: ${selectedYear}`, `Total: ${filteredStudents.length} élève(s)`],
+      headers: exportColumns.map(col => col.label),
+      rows: buildStudentsTableRows(exportColumns)
+    });
+  };
+
   // ✅ Export PDF corrigé
   const exportPDF = () => {
     const doc = new jsPDF();
@@ -312,39 +354,9 @@ export default function Students() {
       settings
     });
 
-    // ✅ Utiliser les colonnes visibles (sans "actions" et "photo")
-    const exportColumns = columns.filter(col => col.key !== 'actions' && col.key !== 'photo');
-    
-    // ✅ En-têtes dynamiques
+    const exportColumns = buildStudentsExportColumns();
     const headers = exportColumns.map(col => col.label);
-    
-    // ✅ Données dynamiques
-    const tableData = filteredStudents.map(student => {
-      return exportColumns.map(col => {
-        // Extraire le texte de la cellule
-        const cellContent = col.cell(student);
-        
-        // Gérer différents types de contenu
-        if (typeof cellContent === 'string' || typeof cellContent === 'number') {
-          return cellContent;
-        }
-        
-        // Pour les éléments React, extraire le texte
-        if (cellContent?.props?.children) {
-          const children = cellContent.props.children;
-          if (Array.isArray(children)) {
-            return children.map(child => {
-              if (typeof child === 'string' || typeof child === 'number') return child;
-              if (child?.props?.children) return child.props.children;
-              return '';
-            }).join(' ');
-          }
-          return String(children);
-        }
-        
-        return '-';
-      });
-    });
+    const tableData = buildStudentsTableRows(exportColumns);
     // ✅ Configuration autoTable améliorée
     // ✅ Générer le PDF avec autoTable
     const [themeR, themeG, themeB] = hexToRgb(getTheme(settings?.theme_key).primary);
@@ -491,6 +503,10 @@ export default function Students() {
           <FileText className="w-4 h-4 mr-2" />
           PDF
         </Button>
+        <Button onClick={handlePrintTable} variant="outline">
+          <Printer className="w-4 h-4 mr-2" />
+          Imprimer
+        </Button>
       </div>
 
       <DataTable
@@ -523,6 +539,20 @@ export default function Students() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {printTableData && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setPrintTableData(null)}>
+          <div className="bg-white rounded-lg max-w-5xl w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <PrintableTable
+              title={printTableData.title}
+              subtitleLines={printTableData.subtitleLines}
+              headers={printTableData.headers}
+              rows={printTableData.rows}
+              onClose={() => setPrintTableData(null)}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

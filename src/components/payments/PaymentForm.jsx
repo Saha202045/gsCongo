@@ -10,6 +10,8 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { Checkbox } from "@/components/ui/checkbox";
 import { Loader2, Calendar } from "lucide-react"; // ✅ Ajouter Calendar
 import { notify } from "@/lib/notify";
+import FieldError from "@/components/common/FieldError";
+import { cn } from "@/lib/utils";
 
 const MONTHS = [
   "Septembre", "Octobre", "Novembre", "Décembre",
@@ -32,6 +34,7 @@ export default function PaymentForm({ open, onClose, payment, studentId, onSave 
     notes: ""
   });
   const [loading, setLoading] = useState(false);
+  const [errors, setErrors] = useState({});
   const [students, setStudents] = useState([]);
 
   // Charger les élèves
@@ -73,6 +76,7 @@ export default function PaymentForm({ open, onClose, payment, studentId, onSave 
         notes: ""
       });
     }
+    setErrors({});
   }, [payment, studentId, open, selectedYear]); // ✅ Ajouter selectedYear
 
   const toggleMonth = (month) => {
@@ -90,8 +94,29 @@ export default function PaymentForm({ open, onClose, payment, studentId, onSave 
     setFormData({ ...formData, months: [] });
   };
 
+  const validate = () => {
+    const newErrors = {};
+    if (!formData.student_id) newErrors.student_id = "L'élève est obligatoire";
+    if (!formData.payment_type) newErrors.payment_type = "Le type de paiement est obligatoire";
+    if (formData.amount === "" || formData.amount === null) {
+      newErrors.amount = "Le montant est obligatoire";
+    } else if (isNaN(parseFloat(formData.amount)) || parseFloat(formData.amount) <= 0) {
+      newErrors.amount = "Le montant doit être un nombre positif";
+    }
+    if (!formData.payment_date) newErrors.payment_date = "La date est obligatoire";
+    return newErrors;
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    const newErrors = validate();
+    if (Object.keys(newErrors).length > 0) {
+      setErrors(newErrors);
+      notify('Veuillez remplir les champs obligatoires', { variant: 'destructive' });
+      return;
+    }
+    setErrors({});
     setLoading(true);
 
     try {
@@ -160,7 +185,7 @@ export default function PaymentForm({ open, onClose, payment, studentId, onSave 
               onValueChange={(v) => setFormData({ ...formData, student_id: v })}
               disabled={!!studentId}
             >
-              <SelectTrigger><SelectValue placeholder="Sélectionner un élève" /></SelectTrigger>
+              <SelectTrigger className={cn(errors.student_id && "border-red-500 focus:ring-red-500")}><SelectValue placeholder="Sélectionner un élève" /></SelectTrigger>
               <SelectContent>
                 {students.length === 0 ? (
                   <div className="p-4 text-sm text-slate-500">
@@ -175,6 +200,7 @@ export default function PaymentForm({ open, onClose, payment, studentId, onSave 
                 )}
               </SelectContent>
             </Select>
+            <FieldError message={errors.student_id} />
             {selectedStudent?.class_id && (
               <p className="text-sm text-slate-500">
                 Classe: {selectedStudent?.class_id || "-"}
@@ -185,7 +211,7 @@ export default function PaymentForm({ open, onClose, payment, studentId, onSave 
           <div className="space-y-2">
             <Label>Type de paiement *</Label>
             <Select value={formData.payment_type} onValueChange={(v) => setFormData({ ...formData, payment_type: v })}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger className={cn(errors.payment_type && "border-red-500 focus:ring-red-500")}><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="Inscription">Inscription</SelectItem>
                 <SelectItem value="Scolarité">Scolarité</SelectItem>
@@ -195,6 +221,7 @@ export default function PaymentForm({ open, onClose, payment, studentId, onSave 
                 <SelectItem value="Autre">Autre</SelectItem>
               </SelectContent>
             </Select>
+            <FieldError message={errors.payment_type} />
           </div>
 
           <div className="grid grid-cols-2 gap-4">
@@ -202,20 +229,22 @@ export default function PaymentForm({ open, onClose, payment, studentId, onSave 
               <Label>Montant (FCFA) *</Label>
               <Input
                 type="number"
-                required
                 placeholder="50000"
                 value={formData.amount}
                 onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
+                className={cn(errors.amount && "border-red-500 focus-visible:ring-red-500")}
               />
+              <FieldError message={errors.amount} />
             </div>
             <div className="space-y-2">
               <Label>Date *</Label>
               <Input
                 type="date"
-                required
                 value={formData.payment_date}
                 onChange={(e) => setFormData({ ...formData, payment_date: e.target.value })}
+                className={cn(errors.payment_date && "border-red-500 focus-visible:ring-red-500")}
               />
+              <FieldError message={errors.payment_date} />
             </div>
           </div>
 

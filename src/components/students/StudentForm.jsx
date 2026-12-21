@@ -8,6 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Camera, X, Calendar } from "lucide-react";
 import { notify } from "@/lib/notify";
+import FieldError from "@/components/common/FieldError";
+import { cn } from "@/lib/utils";
 
 export default function StudentForm({ open, onClose, student, onSave }) {
   const { selectedYear } = useSchoolYear(); // ✅ Récupérer l'année scolaire active
@@ -32,6 +34,7 @@ export default function StudentForm({ open, onClose, student, onSave }) {
   const [loading, setLoading] = useState(false);
   const [classes, setClasses] = useState([]);
   const [photoPreview, setPhotoPreview] = useState(null);
+  const [errors, setErrors] = useState({});
 
   useEffect(() => {
     loadClasses();
@@ -77,6 +80,7 @@ export default function StudentForm({ open, onClose, student, onSave }) {
       });
       setPhotoPreview(null);
     }
+    setErrors({});
   }, [student, open, selectedYear]);
 
   const loadClasses = async () => {
@@ -110,8 +114,24 @@ export default function StudentForm({ open, onClose, student, onSave }) {
     setFormData({ ...formData, photo_url: "" });
   };
 
+  const validate = () => {
+    const newErrors = {};
+    if (!formData.first_name.trim()) newErrors.first_name = "Le prénom est obligatoire";
+    if (!formData.last_name.trim()) newErrors.last_name = "Le nom est obligatoire";
+    if (!formData.class_id) newErrors.class_id = "La classe est obligatoire";
+    return newErrors;
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    const newErrors = validate();
+    if (Object.keys(newErrors).length > 0) {
+      setErrors(newErrors);
+      notify('Veuillez remplir les champs obligatoires', { variant: 'destructive' });
+      return;
+    }
+    setErrors({});
     setLoading(true);
 
     try {
@@ -209,21 +229,23 @@ export default function StudentForm({ open, onClose, student, onSave }) {
             <div>
               <Label>Prénom *</Label>
               <Input
-                required
                 value={formData.first_name}
                 onChange={(e) => setFormData({ ...formData, first_name: e.target.value })}
                 placeholder="Jean"
+                className={cn(errors.first_name && "border-red-500 focus-visible:ring-red-500")}
               />
+              <FieldError message={errors.first_name} />
             </div>
 
             <div>
               <Label>Nom *</Label>
               <Input
-                required
                 value={formData.last_name}
                 onChange={(e) => setFormData({ ...formData, last_name: e.target.value })}
                 placeholder="Dupont"
+                className={cn(errors.last_name && "border-red-500 focus-visible:ring-red-500")}
               />
+              <FieldError message={errors.last_name} />
             </div>
           </div>
 
@@ -277,12 +299,11 @@ export default function StudentForm({ open, onClose, student, onSave }) {
 
           <div>
             <Label>Classe *</Label>
-            <Select 
-              required
-              value={formData.class_id} 
+            <Select
+              value={formData.class_id}
               onValueChange={(value) => setFormData({ ...formData, class_id: value })}
             >
-              <SelectTrigger>
+              <SelectTrigger className={cn(errors.class_id && "border-red-500 focus:ring-red-500")}>
                 <SelectValue placeholder="Sélectionner une classe" />
               </SelectTrigger>
               <SelectContent>
@@ -299,6 +320,7 @@ export default function StudentForm({ open, onClose, student, onSave }) {
                 )}
               </SelectContent>
             </Select>
+            <FieldError message={errors.class_id} />
           </div>
 
           <div>

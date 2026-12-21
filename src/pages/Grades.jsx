@@ -3,13 +3,14 @@ import { supabase } from "@/lib/database";
 import { useSchoolYear } from '@/contexts/SchoolYearContext';
 import { useSettings } from '@/contexts/SettingsContext';
 import { drawPdfHeader, drawPdfFooter, hexToRgb } from "@/lib/pdfBranding";
+import PrintableTable from "@/components/common/PrintableTable";
 import { getTheme } from "@/lib/themes";
 import PageHeader from "@/components/common/PageHeader";
 import DataTable from "@/components/common/DataTable";
 import EmptyState from "@/components/common/EmptyState";
 import GradeForm from "@/components/grades/GradeForm";
 import ColumnCustomizer from "@/components/common/ColumnCustomizer";
-import { ClipboardList, Search, Edit, Trash2, Download, FileText } from "lucide-react";
+import { ClipboardList, Search, Edit, Trash2, Download, FileText, Printer } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -38,6 +39,7 @@ export default function Grades() {
   const [subjects, setSubjects] = useState([]);
   const [classes, setClasses] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [printTableData, setPrintTableData] = useState(null);
 
   // Gestion des colonnes visibles
   const [visibleColumns, setVisibleColumns] = useState(() => {
@@ -330,6 +332,37 @@ export default function Grades() {
   //  Filtrer les colonnes à afficher
   const columns = allColumns.filter(col => visibleColumns.includes(col.key));
 
+  const buildGradesTableRows = () => filteredGrades.map(g => {
+    const student = getStudent(g.student_id);
+    const subject = getSubject(g.subject_id, g.class_id);
+    const classInfo = getClass(g.class_id);
+
+    return [
+      student ? `${student.first_name} ${student.last_name}` : '-',
+      classInfo?.name || '-',
+      subject?.name || '-',
+      `${g.grade}/20`,
+      getGradeAppreciation(g.grade),
+      g.grade_type || '-',
+      g.trimester || '-',
+      g.date ? format(new Date(g.date), "dd/MM/yyyy") : '-'
+    ];
+  });
+
+  const handlePrintTable = () => {
+    setPrintTableData({
+      title: "Relevé de notes",
+      subtitleLines: [
+        `Année scolaire: ${selectedYear}`,
+        `Moyenne: ${stats.average}/20`,
+        `Note max: ${stats.highest}/20`,
+        `Note min: ${stats.lowest}/20`
+      ],
+      headers: ['Élève', 'Classe', 'Matière', 'Note', 'Appréciation', 'Type', 'Trim.', 'Date'],
+      rows: buildGradesTableRows()
+    });
+  };
+
   //  Export PDF
   const exportPDF = () => {
     const doc = new jsPDF();
@@ -351,22 +384,7 @@ export default function Grades() {
     doc.text(`Note max: ${stats.highest}/20`, 80, 48);
     doc.text(`Note min: ${stats.lowest}/20`, 140, 48);
 
-    const tableData = filteredGrades.map(g => {
-      const student = getStudent(g.student_id);
-      const subject = getSubject(g.subject_id, g.class_id);
-      const classInfo = getClass(g.class_id);
-      
-      return [
-        student ? `${student.first_name} ${student.last_name}` : '-',
-        classInfo?.name || '-',
-        subject?.name || '-',
-        `${g.grade}/20`,
-        getGradeAppreciation(g.grade),
-        g.grade_type || '-',
-        g.trimester || '-',
-        g.date ? format(new Date(g.date), "dd/MM/yyyy") : '-'
-      ];
-    });
+    const tableData = buildGradesTableRows();
 
     const [themeR, themeG, themeB] = hexToRgb(getTheme(settings?.theme_key).primary);
     autoTable(doc, {
@@ -582,6 +600,10 @@ export default function Grades() {
           <FileText className="w-4 h-4 mr-2" />
           PDF
         </Button>
+        <Button onClick={handlePrintTable} variant="outline">
+          <Printer className="w-4 h-4 mr-2" />
+          Imprimer
+        </Button>
       </div>
 
       <DataTable
@@ -614,6 +636,20 @@ export default function Grades() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {printTableData && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setPrintTableData(null)}>
+          <div className="bg-white rounded-lg max-w-5xl w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <PrintableTable
+              title={printTableData.title}
+              subtitleLines={printTableData.subtitleLines}
+              headers={printTableData.headers}
+              rows={printTableData.rows}
+              onClose={() => setPrintTableData(null)}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

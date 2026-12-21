@@ -8,6 +8,8 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Clock, Plus, Trash2, Edit } from "lucide-react";
 import { notify } from "@/lib/notify";
 import { useConfirm } from "@/contexts/ConfirmContext";
+import FieldError from "@/components/common/FieldError";
+import { cn } from "@/lib/utils";
 
 export default function PeriodsManager({ open, onClose, onChange }) {
   const confirm = useConfirm();
@@ -16,6 +18,7 @@ export default function PeriodsManager({ open, onClose, onChange }) {
   const [form, setForm] = useState({ label: "", start_time: "", end_time: "" });
   const [deleteBlocked, setDeleteBlocked] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [errors, setErrors] = useState({});
 
   useEffect(() => {
     if (open) loadPeriods();
@@ -29,20 +32,35 @@ export default function PeriodsManager({ open, onClose, onChange }) {
   const resetForm = () => {
     setForm({ label: "", start_time: "", end_time: "" });
     setEditingId(null);
+    setErrors({});
   };
 
   const startEdit = (period) => {
     setEditingId(period.id);
     setForm({ label: period.label, start_time: period.start_time, end_time: period.end_time });
+    setErrors({});
+  };
+
+  const validate = () => {
+    const newErrors = {};
+    if (!form.start_time) newErrors.start_time = "L'heure de début est obligatoire";
+    if (!form.end_time) newErrors.end_time = "L'heure de fin est obligatoire";
+    if (form.start_time && form.end_time && form.end_time <= form.start_time) {
+      newErrors.end_time = "L'heure de fin doit être après l'heure de début";
+    }
+    return newErrors;
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!form.start_time || !form.end_time) {
+
+    const newErrors = validate();
+    if (Object.keys(newErrors).length > 0) {
+      setErrors(newErrors);
       notify("Veuillez renseigner les heures de début et de fin");
       return;
     }
-
+    setErrors({});
     setLoading(true);
     try {
       // ✅ Le libellé est accessoire : si laissé vide, l'heure sert elle-même de libellé
@@ -148,7 +166,9 @@ export default function PeriodsManager({ open, onClose, onChange }) {
                   type="time"
                   value={form.start_time}
                   onChange={(e) => setForm({ ...form, start_time: e.target.value })}
+                  className={cn(errors.start_time && "border-red-500 focus-visible:ring-red-500")}
                 />
+                <FieldError message={errors.start_time} />
               </div>
               <div>
                 <Label>Heure de fin *</Label>
@@ -156,7 +176,9 @@ export default function PeriodsManager({ open, onClose, onChange }) {
                   type="time"
                   value={form.end_time}
                   onChange={(e) => setForm({ ...form, end_time: e.target.value })}
+                  className={cn(errors.end_time && "border-red-500 focus-visible:ring-red-500")}
                 />
+                <FieldError message={errors.end_time} />
               </div>
             </div>
             <div className="flex justify-end gap-2">

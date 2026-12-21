@@ -10,6 +10,8 @@ import { BookOpen, Plus, Trash2, BookMarked } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { notify } from "@/lib/notify";
 import { useConfirm } from "@/contexts/ConfirmContext";
+import FieldError from "@/components/common/FieldError";
+import { cn } from "@/lib/utils";
 
 const levels = [
   "Maternelle", "CP", "CE1", "CE2", "CM1", "CM2",
@@ -49,6 +51,8 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
   const [paymentDeadlinesId, setPaymentDeadlinesId] = useState(null); // id de la ligne class_payment_deadlines existante, si déjà créée pour cette année
 
   const [loading, setLoading] = useState(false);
+  const [errors, setErrors] = useState({});
+  const [newSubjectErrors, setNewSubjectErrors] = useState({});
   const [teachers, setTeachers] = useState([]);
   const [activeTab, setActiveTab] = useState("info"); // ✅ Onglets : info ou matières
 
@@ -86,6 +90,9 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
       setPaymentDeadlines({ trimester1_deadline: "", trimester2_deadline: "", trimester3_deadline: "" });
       setPaymentDeadlinesId(null);
     }
+    setErrors({});
+    setNewSubjectErrors({});
+    setActiveTab("info");
   }, [classData, open, selectedYear]);
 
   const loadTeachers = async () => {
@@ -155,10 +162,15 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
   };
 
   const addSubject = () => {
-    if (!newSubject.subject_id || !newSubject.coefficient) {
+    const newSubjectValidation = {};
+    if (!newSubject.subject_id) newSubjectValidation.subject_id = "La matière est obligatoire";
+    if (!newSubject.coefficient) newSubjectValidation.coefficient = "Le coefficient est obligatoire";
+    if (Object.keys(newSubjectValidation).length > 0) {
+      setNewSubjectErrors(newSubjectValidation);
       notify("Veuillez sélectionner une matière et renseigner son coefficient");
       return;
     }
+    setNewSubjectErrors({});
 
     // ✅ Vérifier si la matière est déjà affectée à cette classe
     if (subjects.find(s => s.subject_id === newSubject.subject_id)) {
@@ -212,8 +224,25 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
     }
   };
 
+  const validate = () => {
+    const newErrors = {};
+    if (!formData.name.trim()) newErrors.name = "Le nom de la classe est obligatoire";
+    if (!formData.level) newErrors.level = "Le niveau est obligatoire";
+    if (!formData.capacity || formData.capacity < 1) newErrors.capacity = "La capacité doit être supérieure à 0";
+    return newErrors;
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    const newErrors = validate();
+    if (Object.keys(newErrors).length > 0) {
+      setErrors(newErrors);
+      setActiveTab("info");
+      notify('Veuillez remplir les champs obligatoires', { variant: 'destructive' });
+      return;
+    }
+    setErrors({});
     setLoading(true);
 
     try {
@@ -415,24 +444,27 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
                 <div>
                   <Label>Nom de la classe *</Label>
                   <Input
-                    required
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                     placeholder="Ex: 6ème A"
+                    className={cn(errors.name && "border-red-500 focus-visible:ring-red-500")}
                   />
-                  <p className="text-xs text-slate-500 mt-1">
-                    Le nom complet de la classe (ex: 6ème A, CM2 B)
-                  </p>
+                  {errors.name ? (
+                    <FieldError message={errors.name} />
+                  ) : (
+                    <p className="text-xs text-slate-500 mt-1">
+                      Le nom complet de la classe (ex: 6ème A, CM2 B)
+                    </p>
+                  )}
                 </div>
 
                 <div>
                   <Label>Niveau *</Label>
-                  <Select 
-                    required
-                    value={formData.level} 
+                  <Select
+                    value={formData.level}
                     onValueChange={(value) => setFormData({ ...formData, level: value })}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger className={cn(errors.level && "border-red-500 focus:ring-red-500")}>
                       <SelectValue placeholder="Sélectionner" />
                     </SelectTrigger>
                     <SelectContent>
@@ -441,6 +473,7 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
                       ))}
                     </SelectContent>
                   </Select>
+                  <FieldError message={errors.level} />
                 </div>
               </div>
 
@@ -469,16 +502,20 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
                 <div>
                   <Label>Capacité maximale *</Label>
                   <Input
-                    required
                     type="number"
                     min="1"
                     max="100"
                     value={formData.capacity}
                     onChange={(e) => setFormData({ ...formData, capacity: parseInt(e.target.value) || 30 })}
+                    className={cn(errors.capacity && "border-red-500 focus-visible:ring-red-500")}
                   />
-                  <p className="text-xs text-slate-500 mt-1">
-                    Nombre maximum d'élèves (par défaut: 30)
-                  </p>
+                  {errors.capacity ? (
+                    <FieldError message={errors.capacity} />
+                  ) : (
+                    <p className="text-xs text-slate-500 mt-1">
+                      Nombre maximum d'élèves (par défaut: 30)
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -642,7 +679,7 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
                           value={newSubject.subject_id}
                           onValueChange={(value) => setNewSubject({ ...newSubject, subject_id: value, teacher_id: "none" })}
                         >
-                          <SelectTrigger>
+                          <SelectTrigger className={cn(newSubjectErrors.subject_id && "border-red-500 focus:ring-red-500")}>
                             <SelectValue placeholder="Sélectionner une matière" />
                           </SelectTrigger>
                           <SelectContent>
@@ -654,6 +691,7 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
                             ))}
                           </SelectContent>
                         </Select>
+                        <FieldError message={newSubjectErrors.subject_id} />
                       </div>
 
                       <div>
@@ -666,7 +704,9 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
                           value={newSubject.coefficient}
                           onChange={(e) => setNewSubject({ ...newSubject, coefficient: e.target.value })}
                           placeholder="Ex: 3"
+                          className={cn(newSubjectErrors.coefficient && "border-red-500 focus-visible:ring-red-500")}
                         />
+                        <FieldError message={newSubjectErrors.coefficient} />
                       </div>
 
                       <div>

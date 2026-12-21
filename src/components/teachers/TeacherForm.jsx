@@ -7,6 +7,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Camera, X } from "lucide-react";
 import { notify } from "@/lib/notify";
+import FieldError from "@/components/common/FieldError";
+import { cn } from "@/lib/utils";
 
 export default function TeacherForm({ open, onClose, teacher, onSave }) {
   const [formData, setFormData] = useState({
@@ -23,6 +25,7 @@ export default function TeacherForm({ open, onClose, teacher, onSave }) {
     employee_id: ""
   });
   const [loading, setLoading] = useState(false);
+  const [errors, setErrors] = useState({});
   const [photoPreview, setPhotoPreview] = useState(null);
   const [selectedSubjects, setSelectedSubjects] = useState([]);
   const [catalogSubjects, setCatalogSubjects] = useState([]); // ✅ Catalogue global des matières (même source que la page Matières et les classes)
@@ -70,6 +73,7 @@ export default function TeacherForm({ open, onClose, teacher, onSave }) {
       setPhotoPreview(null);
       setSelectedSubjects([]);
     }
+    setErrors({});
   }, [teacher, open]);
 
   const handlePhotoChange = (e) => {
@@ -103,8 +107,25 @@ export default function TeacherForm({ open, onClose, teacher, onSave }) {
     setFormData({ ...formData, subjects: newSubjects });
   };
 
+  const validate = () => {
+    const newErrors = {};
+    if (!formData.first_name.trim()) newErrors.first_name = "Le prénom est obligatoire";
+    if (!formData.last_name.trim()) newErrors.last_name = "Le nom est obligatoire";
+    if (!formData.email.trim()) newErrors.email = "L'email est obligatoire";
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) newErrors.email = "Format d'email invalide";
+    return newErrors;
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    const newErrors = validate();
+    if (Object.keys(newErrors).length > 0) {
+      setErrors(newErrors);
+      notify('Veuillez remplir les champs obligatoires', { variant: 'destructive' });
+      return;
+    }
+    setErrors({});
     setLoading(true);
 
     try {
@@ -189,21 +210,23 @@ export default function TeacherForm({ open, onClose, teacher, onSave }) {
             <div>
               <Label>Prénom *</Label>
               <Input
-                required
                 value={formData.first_name}
                 onChange={(e) => setFormData({ ...formData, first_name: e.target.value })}
                 placeholder="Sophie"
+                className={cn(errors.first_name && "border-red-500 focus-visible:ring-red-500")}
               />
+              <FieldError message={errors.first_name} />
             </div>
 
             <div>
               <Label>Nom *</Label>
               <Input
-                required
                 value={formData.last_name}
                 onChange={(e) => setFormData({ ...formData, last_name: e.target.value })}
                 placeholder="Leblanc"
+                className={cn(errors.last_name && "border-red-500 focus-visible:ring-red-500")}
               />
+              <FieldError message={errors.last_name} />
             </div>
           </div>
 
@@ -211,12 +234,13 @@ export default function TeacherForm({ open, onClose, teacher, onSave }) {
             <div>
               <Label>Email *</Label>
               <Input
-                required
                 type="email"
                 value={formData.email}
                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                 placeholder="sophie.leblanc@ecole.cd"
+                className={cn(errors.email && "border-red-500 focus-visible:ring-red-500")}
               />
+              <FieldError message={errors.email} />
             </div>
 
             <div>
