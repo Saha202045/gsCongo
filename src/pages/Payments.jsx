@@ -1,11 +1,15 @@
 import React, { useState, useEffect } from "react";
-import { supabase } from "@/lib/database";
+import { supabase } from "@/lib/supabase";
+import { useAuth } from '@/contexts/AuthContext';
 import PageHeader from "@/components/common/PageHeader";
 import StatCard from "@/components/common/StatCard";
 import EmptyState from "@/components/common/EmptyState";
 import PaymentForm from "@/components/payments/PaymentForm";
 import InvoicePrint from "@/components/payments/InvoicePrint";
-import { CreditCard, Search, DollarSign, AlertCircle, CheckCircle, Plus, History, Download, FileText, Printer } from "lucide-react";
+import FamilyPaymentForm from "@/components/payments/FamilyPaymentForm";
+import FamilyInvoicePrint from "@/components/payments/FamilyInvoicePrint";
+import DailyPaymentsSummary from "@/components/payments/DailyPaymentsSummary";
+import { CreditCard, Search, DollarSign, AlertCircle, CheckCircle, Plus, History, Download, FileText, Printer, Users, Calendar } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -31,6 +35,7 @@ const createPageUrl = (pageName) => {
 };
 
 export default function Payments() {
+  const { can } = useAuth();
   const { selectedYear } = useSchoolYear();
   const { settings } = useSettings();
   const [showForm, setShowForm] = useState(false);
@@ -38,6 +43,9 @@ export default function Payments() {
   const [selectedStudentId, setSelectedStudentId] = useState(null);
   const [printPayment, setPrintPayment] = useState(null);
   const [printTableData, setPrintTableData] = useState(null);
+  const [showFamilyForm, setShowFamilyForm] = useState(false);
+  const [familyReceipt, setFamilyReceipt] = useState(null);
+  const [showDailySummary, setShowDailySummary] = useState(false);
   const [search, setSearch] = useState("");
   const [classFilter, setClassFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -348,6 +356,16 @@ export default function Payments() {
             <SelectItem value="unpaid">Non payé</SelectItem>
           </SelectContent>
         </Select>
+        {can('payments', 'create') && (
+          <Button onClick={() => setShowFamilyForm(true)} variant="outline">
+            <Users className="w-4 h-4 mr-2" />
+            Paiement famille
+          </Button>
+        )}
+        <Button onClick={() => setShowDailySummary(true)} variant="outline">
+          <Calendar className="w-4 h-4 mr-2" />
+          Récap du jour
+        </Button>
         <Button onClick={exportCSV} variant="outline">
           <Download className="w-4 h-4 mr-2" />
           CSV
@@ -429,14 +447,16 @@ export default function Payments() {
                     <td className="px-6 py-4">
                       <div className="space-y-2">
                         <div className="flex items-center justify-center gap-2">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleAddPayment(stat.student.id)}
-                          >
-                            <Plus className="w-4 h-4 mr-1" />
-                            Payer
-                          </Button>
+                          {can('payments', 'create') && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleAddPayment(stat.student.id)}
+                            >
+                              <Plus className="w-4 h-4 mr-1" />
+                              Payer
+                            </Button>
+                          )}
                           <Link to={createPageUrl("StudentPaymentHistory") + `?studentId=${stat.student.id}`}>
                             <Button
                               size="sm"
@@ -477,7 +497,7 @@ export default function Payments() {
 
       {/* Dialog d'impression */}
       {printPayment && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setPrintPayment(null)}>
+        <div className="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center p-4" onClick={() => setPrintPayment(null)}>
           <div className="bg-white rounded-lg max-w-4xl w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <InvoicePrint
               payment={printPayment.payment}
@@ -493,7 +513,7 @@ export default function Payments() {
 
       {/* Dialog d'impression du tableau */}
       {printTableData && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setPrintTableData(null)}>
+        <div className="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center p-4" onClick={() => setPrintTableData(null)}>
           <div className="bg-white rounded-lg max-w-5xl w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <PrintableTable
               title={printTableData.title}
@@ -505,6 +525,41 @@ export default function Payments() {
           </div>
         </div>
       )}
+
+      {/* Paiement groupé (fratrie) */}
+      <FamilyPaymentForm
+        open={showFamilyForm}
+        onClose={() => setShowFamilyForm(false)}
+        students={students.filter(s => s.status === "Actif")}
+        onSaved={(rows) => {
+          setShowFamilyForm(false);
+          loadData();
+          setFamilyReceipt(rows);
+        }}
+      />
+
+      {familyReceipt && (
+        <div className="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center p-4" onClick={() => setFamilyReceipt(null)}>
+          <div className="bg-white rounded-lg max-w-4xl w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <FamilyInvoicePrint
+              paymentRows={familyReceipt}
+              students={students}
+              classes={classes}
+              onClose={() => setFamilyReceipt(null)}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Récapitulatif journalier */}
+      <DailyPaymentsSummary
+        open={showDailySummary}
+        onClose={() => setShowDailySummary(false)}
+        payments={payments}
+        students={students}
+        classes={classes}
+        settings={settings}
+      />
     </div>
   );
 }

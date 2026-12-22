@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
-import { supabase } from "@/lib/database";
+import { supabase } from "@/lib/supabase";
+import { useAuth } from '@/contexts/AuthContext';
 import { useSchoolYear } from '@/contexts/SchoolYearContext';
 import PageHeader from "@/components/common/PageHeader";
 import EmptyState from "@/components/common/EmptyState";
@@ -11,6 +12,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { notify } from "@/lib/notify";
 
 export default function Classes() {
+  const { can } = useAuth();
   const { selectedYear } = useSchoolYear();
   const [showForm, setShowForm] = useState(false);
   const [selectedClass, setSelectedClass] = useState(null);
@@ -85,7 +87,7 @@ export default function Classes() {
           icon={BookOpen}
           title="Aucune classe créée"
           description="Créez votre première classe pour organiser vos élèves par niveau."
-          action={() => setShowForm(true)}
+          action={can('classes', 'create') ? () => setShowForm(true) : undefined}
           actionLabel="Créer une classe"
         />
         <ClassForm
@@ -103,7 +105,7 @@ export default function Classes() {
       <PageHeader
         title="Classes"
         subtitle={`${classes.length} classe${classes.length > 1 ? "s" : ""}`}
-        action={() => setShowForm(true)}
+        action={can('classes', 'create') ? () => setShowForm(true) : undefined}
         actionLabel="Nouvelle classe"
       />
 
@@ -123,20 +125,24 @@ export default function Classes() {
                   <BookOpen className="w-6 h-6 text-white" />
                 </div>
                 <div className="flex gap-1">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => { setSelectedClass(cls); setShowForm(true); }}
-                  >
-                    <Edit className="w-4 h-4 text-slate-500" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => setDeleteClass(cls)}
-                  >
-                    <Trash2 className="w-4 h-4 text-red-500" />
-                  </Button>
+                  {can('classes', 'edit') && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => { setSelectedClass(cls); setShowForm(true); }}
+                    >
+                      <Edit className="w-4 h-4 text-slate-500" />
+                    </Button>
+                  )}
+                  {can('classes', 'delete') && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setDeleteClass(cls)}
+                    >
+                      <Trash2 className="w-4 h-4 text-red-500" />
+                    </Button>
+                  )}
                 </div>
               </div>
 

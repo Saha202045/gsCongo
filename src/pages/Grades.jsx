@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
-import { supabase } from "@/lib/database";
+import { supabase } from "@/lib/supabase";
+import { useAuth } from '@/contexts/AuthContext';
 import { useSchoolYear } from '@/contexts/SchoolYearContext';
 import { useSettings } from '@/contexts/SettingsContext';
 import { drawPdfHeader, drawPdfFooter, hexToRgb } from "@/lib/pdfBranding";
@@ -22,6 +23,7 @@ import autoTable from "jspdf-autotable";
 import { notify } from "@/lib/notify";
 
 export default function Grades() {
+  const { can } = useAuth();
   const { selectedYear } = useSchoolYear(); //  Année scolaire active
   const { settings } = useSettings();
   
@@ -310,20 +312,24 @@ export default function Grades() {
       header: "Actions",
       cell: (row) => (
         <div className="flex items-center gap-2">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={(e) => { e.stopPropagation(); setSelectedGrade(row); setShowForm(true); }}
-          >
-            <Edit className="w-4 h-4 text-slate-500" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={(e) => { e.stopPropagation(); setDeleteGrade(row); }}
-          >
-            <Trash2 className="w-4 h-4 text-red-500" />
-          </Button>
+          {can('grades', 'edit') && (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={(e) => { e.stopPropagation(); setSelectedGrade(row); setShowForm(true); }}
+            >
+              <Edit className="w-4 h-4 text-slate-500" />
+            </Button>
+          )}
+          {can('grades', 'delete') && (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={(e) => { e.stopPropagation(); setDeleteGrade(row); }}
+            >
+              <Trash2 className="w-4 h-4 text-red-500" />
+            </Button>
+          )}
         </div>
       )
     }
@@ -484,7 +490,7 @@ export default function Grades() {
           icon={ClipboardList}
           title="Aucune note saisie"
           description={`Aucune note enregistrée pour l'année ${selectedYear}. Commencez par saisir les notes des élèves.`}
-          action={() => setShowForm(true)}
+          action={can('grades', 'create') ? () => setShowForm(true) : undefined}
           actionLabel="Ajouter une note"
         />
         <GradeForm
@@ -638,7 +644,7 @@ export default function Grades() {
       </AlertDialog>
 
       {printTableData && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setPrintTableData(null)}>
+        <div className="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center p-4" onClick={() => setPrintTableData(null)}>
           <div className="bg-white rounded-lg max-w-5xl w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <PrintableTable
               title={printTableData.title}

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { supabase } from "@/lib/database";
+import { supabase } from "@/lib/supabase";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -134,7 +134,8 @@ export default function TeacherForm({ open, onClose, teacher, onSave }) {
         // ✅ Ne garder que des références valides vers le catalogue (nettoie au passage
         // d'éventuelles anciennes valeurs en texte libre ou des matières supprimées depuis)
         subjects: formData.subjects.filter(id => catalogSubjects.some(s => s.id === id)),
-        salary: formData.salary ? parseFloat(formData.salary) : null
+        salary: formData.salary ? parseFloat(formData.salary) : null,
+        hire_date: formData.hire_date || null // Postgres refuse '' pour une colonne date
       };
 
       if (teacher?.id) {

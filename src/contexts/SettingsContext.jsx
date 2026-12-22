@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { supabase } from '@/lib/database';
+import { supabase } from '@/lib/supabase';
 import { getTheme, DEFAULT_THEME_KEY } from '@/lib/themes';
 
 const SettingsContext = createContext();
@@ -13,10 +13,11 @@ export const useSettings = () => {
 };
 
 const DEFAULT_SETTINGS = {
-  id: 'default',
+  id: 'default', // sentinelle locale : "pas encore de ligne réelle en base", pas un vrai id
   school_name: null,
   logo_url: null,
-  theme_key: DEFAULT_THEME_KEY
+  theme_key: DEFAULT_THEME_KEY,
+  selected_year: null
 };
 
 function applyThemeToDocument(themeKey) {
@@ -35,7 +36,9 @@ export const SettingsProvider = ({ children }) => {
 
   const refreshSettings = async () => {
     try {
-      const { data } = await supabase.from('app_settings').select('*').eq('id', 'default').maybeSingle();
+      // RLS limite déjà la visibilité à l'école de l'utilisateur connecté, et
+      // une seule ligne app_settings par école est garantie côté base (unique(school_id)).
+      const { data } = await supabase.from('app_settings').select('*').maybeSingle();
       const next = data || DEFAULT_SETTINGS;
       setSettings(next);
       applyThemeToDocument(next.theme_key);

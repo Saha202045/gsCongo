@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { supabase } from "@/lib/database";
+import { supabase } from "@/lib/supabase";
 import { useSchoolYear } from '@/contexts/SchoolYearContext';
 import { useSettings } from '@/contexts/SettingsContext';
 import PageHeader from "@/components/common/PageHeader";
@@ -542,7 +542,7 @@ export default function ReportCards() {
       )}
 
       {printTableData && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setPrintTableData(null)}>
+        <div className="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center p-4" onClick={() => setPrintTableData(null)}>
           <div className="bg-white rounded-lg max-w-5xl w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <PrintableTable
               title={printTableData.title}

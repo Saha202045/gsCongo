@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
-import { supabase } from "@/lib/database";
+import { useAuth } from '@/contexts/AuthContext';
+import { supabase } from "@/lib/supabase";
 import PageHeader from "@/components/common/PageHeader";
 import TeacherForm from "@/components/teachers/TeacherForm";
 import { Users, Mail, Phone, Edit, Trash2 } from "lucide-react";
@@ -15,6 +16,7 @@ const statusColors = {
 };
 
 export default function Teachers() {
+  const { can } = useAuth();
   const [teachers, setTeachers] = useState([]);
   const [catalogSubjects, setCatalogSubjects] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -82,7 +84,7 @@ export default function Teachers() {
       <PageHeader
         title="Enseignants"
         subtitle={`${teachers.length} enseignant${teachers.length > 1 ? "s" : ""} actif${teachers.length > 1 ? "s" : ""}`}
-        action={() => setShowForm(true)}
+        action={can('teachers', 'create') ? () => setShowForm(true) : undefined}
         actionLabel="Ajouter un enseignant"
       />
 
@@ -129,23 +131,27 @@ export default function Teachers() {
                 </div>
 
                 <div className="flex items-center gap-2 mt-4 pt-4 border-t border-slate-100">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => { setSelectedTeacher(teacher); setShowForm(true); }}
-                  >
-                    <Edit className="w-4 h-4 mr-2" />
-                    Modifier
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setDeleteTeacher(teacher)}
-                    className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                  >
-                    <Trash2 className="w-4 h-4 mr-2" />
-                    Supprimer
-                  </Button>
+                  {can('teachers', 'edit') && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => { setSelectedTeacher(teacher); setShowForm(true); }}
+                    >
+                      <Edit className="w-4 h-4 mr-2" />
+                      Modifier
+                    </Button>
+                  )}
+                  {can('teachers', 'delete') && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setDeleteTeacher(teacher)}
+                      className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                    >
+                      <Trash2 className="w-4 h-4 mr-2" />
+                      Supprimer
+                    </Button>
+                  )}
                 </div>
               </div>
             </div>

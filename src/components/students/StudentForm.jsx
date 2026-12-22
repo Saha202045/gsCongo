@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { supabase } from "@/lib/database";
+import { supabase } from "@/lib/supabase";
 import { useSchoolYear } from '@/contexts/SchoolYearContext';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -135,11 +135,19 @@ export default function StudentForm({ open, onClose, student, onSave }) {
     setLoading(true);
 
     try {
+      // Postgres refuse '' pour une colonne date (contrairement à l'ancien schéma SQLite,
+      // où ces champs étaient du texte libre) — on convertit les dates vides en null.
+      const payload = {
+        ...formData,
+        birth_date: formData.birth_date || null,
+        enrollment_date: formData.enrollment_date || null
+      };
+
       if (student?.id) {
         // ✅ Modifier
         const { error } = await supabase
           .from('students')
-          .update(formData)
+          .update(payload)
           .eq('id', student.id);
 
         if (error) throw error;
@@ -147,7 +155,7 @@ export default function StudentForm({ open, onClose, student, onSave }) {
         // ✅ Créer - L'année scolaire est automatiquement incluse
         const { error } = await supabase
           .from('students')
-          .insert([formData]);
+          .insert([payload]);
 
         if (error) throw error;
       }

@@ -1,16 +1,18 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
+import { useAuth } from '@/contexts/AuthContext';
 import { useSchoolYear } from '@/contexts/SchoolYearContext';
 import { useSettings } from '@/contexts/SettingsContext';
 import { drawPdfHeader, drawPdfFooter, hexToRgb } from "@/lib/pdfBranding";
 import PrintableTable from "@/components/common/PrintableTable";
 import { getTheme } from "@/lib/themes";
-import { supabase } from "@/lib/database";
+import { supabase } from "@/lib/supabase";
 import PageHeader from "@/components/common/PageHeader";
 import DataTable from "@/components/common/DataTable";
 import EmptyState from "@/components/common/EmptyState";
 import StudentForm from "@/components/students/StudentForm";
+import StudentImportDialog from "@/components/students/StudentImportDialog";
 import ColumnCustomizer from "@/components/common/ColumnCustomizer";
-import { GraduationCap, Search, Edit, Trash2, Download, FileText, Printer } from "lucide-react";
+import { GraduationCap, Search, Edit, Trash2, Download, FileText, Printer, Upload } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -23,6 +25,7 @@ import { notify } from "@/lib/notify";
 import { formatAmount } from "@/lib/formatNumber";
 
 export default function Students() {
+  const { can } = useAuth();
   const { selectedYear } = useSchoolYear();
   const { settings } = useSettings();
   const [showForm, setShowForm] = useState(false);
@@ -37,6 +40,8 @@ export default function Students() {
   const [payments, setPayments] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [printTableData, setPrintTableData] = useState(null);
+  const [showImportDialog, setShowImportDialog] = useState(false);
+  const importDialogRef = useRef(null);
 
   // Gestion des colonnes visibles
   const [visibleColumns, setVisibleColumns] = useState(() => {
@@ -278,20 +283,24 @@ export default function Students() {
       header: "Actions",
       cell: (row) => (
         <div className="flex items-center gap-2">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={(e) => { e.stopPropagation(); setSelectedStudent(row); setShowForm(true); }}
-          >
-            <Edit className="w-4 h-4 text-slate-500" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={(e) => { e.stopPropagation(); setDeleteStudent(row); }}
-          >
-            <Trash2 className="w-4 h-4 text-red-500" />
-          </Button>
+          {can('students', 'edit') && (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={(e) => { e.stopPropagation(); setSelectedStudent(row); setShowForm(true); }}
+            >
+              <Edit className="w-4 h-4 text-slate-500" />
+            </Button>
+          )}
+          {can('students', 'delete') && (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={(e) => { e.stopPropagation(); setDeleteStudent(row); }}
+            >
+              <Trash2 className="w-4 h-4 text-red-500" />
+            </Button>
+          )}
         </div>
       )
     }
@@ -446,15 +455,37 @@ export default function Students() {
         <EmptyState
           icon={GraduationCap}
           title="Aucun élève inscrit"
-          description={`Aucun élève trouvé pour l'année ${selectedYear}. Commencez par ajouter votre premier élève.`}
-          action={() => setShowForm(true)}
+          description={`Aucun élève trouvé pour l'année ${selectedYear}. Commencez par ajouter votre premier élève, ou importez-en plusieurs à la fois.`}
+          action={can('students', 'create') ? () => setShowForm(true) : undefined}
           actionLabel="Ajouter un élève"
         />
+        {can('students', 'create') && (
+          <div className="flex justify-center mt-4">
+            <Button variant="outline" onClick={() => setShowImportDialog(true)}>
+              <Upload className="w-4 h-4 mr-2" />
+              Importer plusieurs élèves (CSV)
+            </Button>
+          </div>
+        )}
         <StudentForm
           open={showForm}
           onClose={() => { setShowForm(false); setSelectedStudent(null); }}
           student={selectedStudent}
-          onSave={loadData}
+          onSave={() => { loadData(); importDialogRef.current?.markResolved(selectedStudent?.id); }}
+        />
+        <StudentImportDialog
+          ref={importDialogRef}
+          open={showImportDialog}
+          onClose={() => setShowImportDialog(false)}
+          classes={classes}
+          selectedYear={selectedYear}
+          onImported={loadData}
+          onEditStudent={(student) => {
+            // Ne pas fermer la fenêtre d'import : on y revient après avoir complété cet élève,
+            // pour pouvoir enchaîner sur les autres lignes incomplètes.
+            setSelectedStudent(student);
+            setShowForm(true);
+          }}
         />
       </div>
     );
@@ -465,7 +496,7 @@ export default function Students() {
       <PageHeader
         title="Élèves"
         subtitle={`${students.length} élève${students.length > 1 ? "s" : ""} inscrit${students.length > 1 ? "s" : ""} • Année ${selectedYear}`}
-        action={() => setShowForm(true)}
+        action={can('students', 'create') ? () => setShowForm(true) : undefined}
         actionLabel="Ajouter un élève"
       />
 
@@ -495,6 +526,12 @@ export default function Students() {
           visibleColumns={visibleColumns}
           onColumnsChange={setVisibleColumns}
         />
+        {can('students', 'create') && (
+          <Button onClick={() => setShowImportDialog(true)} variant="outline">
+            <Upload className="w-4 h-4 mr-2" />
+            Importer
+          </Button>
+        )}
         <Button onClick={exportCSV} variant="outline">
           <Download className="w-4 h-4 mr-2" />
           CSV
@@ -520,7 +557,22 @@ export default function Students() {
         open={showForm}
         onClose={() => { setShowForm(false); setSelectedStudent(null); }}
         student={selectedStudent}
-        onSave={loadData}
+        onSave={() => { loadData(); importDialogRef.current?.markResolved(selectedStudent?.id); }}
+      />
+
+      <StudentImportDialog
+        ref={importDialogRef}
+        open={showImportDialog}
+        onClose={() => setShowImportDialog(false)}
+        classes={classes}
+        selectedYear={selectedYear}
+        onImported={loadData}
+        onEditStudent={(student) => {
+          // Ne pas fermer la fenêtre d'import : on y revient après avoir complété cet élève,
+          // pour pouvoir enchaîner sur les autres lignes incomplètes.
+          setSelectedStudent(student);
+          setShowForm(true);
+        }}
       />
 
       <AlertDialog open={!!deleteStudent} onOpenChange={() => setDeleteStudent(null)}>
@@ -541,7 +593,7 @@ export default function Students() {
       </AlertDialog>
 
       {printTableData && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setPrintTableData(null)}>
+        <div className="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center p-4" onClick={() => setPrintTableData(null)}>
           <div className="bg-white rounded-lg max-w-5xl w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <PrintableTable
               title={printTableData.title}

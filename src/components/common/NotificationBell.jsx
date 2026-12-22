@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Bell, AlertCircle, BellRing, BellPlus, Check, Clock, Edit, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { supabase } from "@/lib/database";
+import { supabase } from "@/lib/supabase";
 import { useSchoolYear } from '@/contexts/SchoolYearContext';
 import ReminderForm from '@/components/common/ReminderForm';
 import { useConfirm } from '@/contexts/ConfirmContext';

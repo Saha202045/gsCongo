@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
-import { supabase } from "@/lib/database";
+import { supabase } from "@/lib/supabase";
+import { useAuth } from '@/contexts/AuthContext';
 import PageHeader from "@/components/common/PageHeader";
 import EmptyState from "@/components/common/EmptyState";
 import SubjectForm from "@/components/subjects/SubjectForm";
@@ -10,6 +11,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { notify } from "@/lib/notify";
 
 export default function Subjects() {
+  const { can } = useAuth();
   const [showForm, setShowForm] = useState(false);
   const [selectedSubject, setSelectedSubject] = useState(null);
   const [deleteSubject, setDeleteSubject] = useState(null);
@@ -99,7 +101,7 @@ export default function Subjects() {
           icon={BookMarked}
           title="Aucune matière créée"
           description="Créez vos matières une bonne fois pour toutes, puis affectez-les à vos classes avec un coefficient et un enseignant."
-          action={() => setShowForm(true)}
+          action={can('subjects', 'create') ? () => setShowForm(true) : undefined}
           actionLabel="Créer une matière"
         />
         <SubjectForm
@@ -117,7 +119,7 @@ export default function Subjects() {
       <PageHeader
         title="Matières"
         subtitle={`${subjects.length} matière${subjects.length > 1 ? "s" : ""}`}
-        action={() => setShowForm(true)}
+        action={can('subjects', 'create') ? () => setShowForm(true) : undefined}
         actionLabel="Nouvelle matière"
       />
 
@@ -132,20 +134,24 @@ export default function Subjects() {
                 <BookMarked className="w-6 h-6 text-white" />
               </div>
               <div className="flex gap-1">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => { setSelectedSubject(subject); setShowForm(true); }}
-                >
-                  <Edit className="w-4 h-4 text-slate-500" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => requestDelete(subject)}
-                >
-                  <Trash2 className="w-4 h-4 text-red-500" />
-                </Button>
+                {can('subjects', 'edit') && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => { setSelectedSubject(subject); setShowForm(true); }}
+                  >
+                    <Edit className="w-4 h-4 text-slate-500" />
+                  </Button>
+                )}
+                {can('subjects', 'delete') && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => requestDelete(subject)}
+                  >
+                    <Trash2 className="w-4 h-4 text-red-500" />
+                  </Button>
+                )}
               </div>
             </div>
 

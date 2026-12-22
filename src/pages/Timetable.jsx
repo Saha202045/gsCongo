@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
-import { supabase } from "@/lib/database";
+import { supabase } from "@/lib/supabase";
+import { useAuth } from '@/contexts/AuthContext';
 import { useSchoolYear } from '@/contexts/SchoolYearContext';
 import { useSettings } from '@/contexts/SettingsContext';
 import { drawPdfHeader, drawPdfFooter, hexToRgb } from "@/lib/pdfBranding";
@@ -34,6 +35,11 @@ const DAYS = [
 ];
 
 export default function Timetable() {
+  const { can } = useAuth();
+  // Clic sur une case (créer/modifier) et glisser-déposer exigent le même
+  // niveau de droit ; le retrait exige spécifiquement le droit "Supprimer".
+  const canEditTimetable = can('timetable', 'edit') || can('timetable', 'create');
+  const canDeleteTimetable = can('timetable', 'delete');
   const { selectedYear } = useSchoolYear();
   const { settings } = useSettings();
   const confirm = useConfirm();
@@ -421,30 +427,33 @@ export default function Timetable() {
   const teacherSlots = baseSlots.filter(s => teacherClassSubjectIds.includes(s.class_subject_id));
 
   // ✅ Palette de matières à glisser, réutilisée par les 2 onglets éditables
-  const renderPalette = () => (
-    <div className="lg:w-60 flex-shrink-0">
-      <div className="bg-white rounded-2xl border border-slate-100 p-4 lg:sticky lg:top-20">
-        <h4 className="font-semibold text-slate-700 mb-1">Matières de la classe</h4>
-        <p className="text-xs text-slate-500 mb-3">Glissez une matière sur une case pour l'affecter.</p>
-        <div className="space-y-2">
-          {classSubjectsForSelectedClass.map(cs => (
-            <div
-              key={cs.id}
-              draggable
-              onDragStart={(e) => e.dataTransfer.setData('text/plain', cs.id)}
-              className="flex items-center gap-2 p-3 bg-purple-50 border border-purple-200 rounded-lg cursor-grab active:cursor-grabbing"
-            >
-              <GripVertical className="w-4 h-4 text-purple-300 flex-shrink-0" />
-              <div className="min-w-0">
-                <p className="font-medium text-slate-800 text-sm truncate">{cs.subjectName}</p>
-                <p className="text-xs text-slate-500 truncate">{cs.teacherName || "Non assigné"}</p>
+  const renderPalette = () => {
+    if (!canEditTimetable) return null;
+    return (
+      <div className="lg:w-60 flex-shrink-0">
+        <div className="bg-white rounded-2xl border border-slate-100 p-4 lg:sticky lg:top-20">
+          <h4 className="font-semibold text-slate-700 mb-1">Matières de la classe</h4>
+          <p className="text-xs text-slate-500 mb-3">Glissez une matière sur une case pour l'affecter.</p>
+          <div className="space-y-2">
+            {classSubjectsForSelectedClass.map(cs => (
+              <div
+                key={cs.id}
+                draggable
+                onDragStart={(e) => e.dataTransfer.setData('text/plain', cs.id)}
+                className="flex items-center gap-2 p-3 bg-purple-50 border border-purple-200 rounded-lg cursor-grab active:cursor-grabbing"
+              >
+                <GripVertical className="w-4 h-4 text-purple-300 flex-shrink-0" />
+                <div className="min-w-0">
+                  <p className="font-medium text-slate-800 text-sm truncate">{cs.subjectName}</p>
+                  <p className="text-xs text-slate-500 truncate">{cs.teacherName || "Non assigné"}</p>
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   // ✅ Semaine du calendrier : 6 vraies dates Lundi→Samedi
   const weekStart = startOfWeek(calendarDate, { weekStartsOn: 1 });
@@ -524,14 +533,18 @@ export default function Timetable() {
         </div>
 
         <div className="flex gap-2">
-          <Button variant="outline" onClick={() => setShowHolidaysManager(true)}>
-            <CalendarOff className="w-4 h-4 mr-2" />
-            Jours fériés
-          </Button>
-          <Button variant="outline" onClick={() => setShowPeriodsManager(true)}>
-            <Clock className="w-4 h-4 mr-2" />
-            Créneaux horaires
-          </Button>
+          {can('timetable', 'edit') && (
+            <Button variant="outline" onClick={() => setShowHolidaysManager(true)}>
+              <CalendarOff className="w-4 h-4 mr-2" />
+              Jours fériés
+            </Button>
+          )}
+          {can('timetable', 'edit') && (
+            <Button variant="outline" onClick={() => setShowPeriodsManager(true)}>
+              <Clock className="w-4 h-4 mr-2" />
+              Créneaux horaires
+            </Button>
+          )}
         </div>
       </div>
 
@@ -540,7 +553,7 @@ export default function Timetable() {
           icon={Clock}
           title="Aucun créneau horaire défini"
           description="Définissez d'abord les créneaux horaires de l'établissement (ex: 7h30-8h20) avant de composer un emploi du temps."
-          action={() => setShowPeriodsManager(true)}
+          action={can('timetable', 'edit') ? () => setShowPeriodsManager(true) : undefined}
           actionLabel="Gérer les créneaux horaires"
         />
       ) : classes.length === 0 ? (
@@ -599,26 +612,28 @@ export default function Timetable() {
                           return (
                             <td
                               key={day.value}
-                              className={`border border-slate-200 px-2 py-2 align-top cursor-pointer transition-colors group relative ${isDragOver ? "bg-purple-100" : "hover:bg-slate-50"}`}
-                              onClick={() => openCell(day.value, day.label, period, slot)}
-                              onDragOver={(e) => e.preventDefault()}
-                              onDragEnter={() => setDragOverCell(cellKey)}
-                              onDragLeave={() => setDragOverCell(prev => (prev === cellKey ? null : prev))}
-                              onDrop={(e) => handleDrop(e, day.value, day.label, period, slot)}
+                              className={`border border-slate-200 px-2 py-2 align-top transition-colors group relative ${canEditTimetable ? "cursor-pointer" : "cursor-default"} ${isDragOver ? "bg-purple-100" : "hover:bg-slate-50"}`}
+                              onClick={canEditTimetable ? () => openCell(day.value, day.label, period, slot) : undefined}
+                              onDragOver={canEditTimetable ? (e) => e.preventDefault() : undefined}
+                              onDragEnter={canEditTimetable ? () => setDragOverCell(cellKey) : undefined}
+                              onDragLeave={canEditTimetable ? () => setDragOverCell(prev => (prev === cellKey ? null : prev)) : undefined}
+                              onDrop={canEditTimetable ? (e) => handleDrop(e, day.value, day.label, period, slot) : undefined}
                             >
                               {cs ? (
                                 <div>
                                   <div className="flex items-start justify-between gap-1">
                                     <p className="font-medium text-slate-800">{cs.subjectName}</p>
-                                    <button type="button" onClick={(e) => removeSlot(e, slot.id)} className="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-red-500 transition-opacity flex-shrink-0" title="Retirer">
-                                      <X className="w-3.5 h-3.5" />
-                                    </button>
+                                    {canDeleteTimetable && (
+                                      <button type="button" onClick={(e) => removeSlot(e, slot.id)} className="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-red-500 transition-opacity flex-shrink-0" title="Retirer">
+                                        <X className="w-3.5 h-3.5" />
+                                      </button>
+                                    )}
                                   </div>
                                   <p className="text-xs text-slate-500">{cs.teacherName || "Non assigné"}</p>
                                 </div>
-                              ) : (
+                              ) : canEditTimetable ? (
                                 <div className="flex items-center justify-center text-slate-300 py-2"><Plus className="w-4 h-4" /></div>
-                              )}
+                              ) : null}
                             </td>
                           );
                         })}
@@ -727,12 +742,12 @@ export default function Timetable() {
                           return (
                             <td
                               key={i}
-                              className={`border border-slate-200 px-2 py-2 align-top cursor-pointer transition-colors group relative ${isDragOver ? "bg-purple-100" : "hover:bg-slate-50"}`}
-                              onClick={() => openOverrideCell(dateStr, dayOfWeek, dateLabel, period, entry.type === 'override' ? entry.override : null)}
-                              onDragOver={(e) => e.preventDefault()}
-                              onDragEnter={() => setCalendarDragOverCell(cellKey)}
-                              onDragLeave={() => setCalendarDragOverCell(prev => (prev === cellKey ? null : prev))}
-                              onDrop={(e) => handleCalendarDrop(e, dateStr, dayOfWeek, dateLabel, period, entry.type === 'override' ? entry.override : null)}
+                              className={`border border-slate-200 px-2 py-2 align-top transition-colors group relative ${canEditTimetable ? "cursor-pointer" : "cursor-default"} ${isDragOver ? "bg-purple-100" : "hover:bg-slate-50"}`}
+                              onClick={canEditTimetable ? () => openOverrideCell(dateStr, dayOfWeek, dateLabel, period, entry.type === 'override' ? entry.override : null) : undefined}
+                              onDragOver={canEditTimetable ? (e) => e.preventDefault() : undefined}
+                              onDragEnter={canEditTimetable ? () => setCalendarDragOverCell(cellKey) : undefined}
+                              onDragLeave={canEditTimetable ? () => setCalendarDragOverCell(prev => (prev === cellKey ? null : prev)) : undefined}
+                              onDrop={canEditTimetable ? (e) => handleCalendarDrop(e, dateStr, dayOfWeek, dateLabel, period, entry.type === 'override' ? entry.override : null) : undefined}
                             >
                               {isCancelled ? (
                                 <p className="text-xs text-slate-400 italic text-center py-2">Pas de cours</p>
@@ -740,16 +755,18 @@ export default function Timetable() {
                                 <div>
                                   <div className="flex items-start justify-between gap-1">
                                     <p className="font-medium text-slate-800">{cs.subjectName}</p>
-                                    <button type="button" onClick={(e) => quickRemoveFromCalendar(e, entry, dateStr, period)} className="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-red-500 transition-opacity flex-shrink-0" title="Retirer">
-                                      <X className="w-3.5 h-3.5" />
-                                    </button>
+                                    {canDeleteTimetable && (
+                                      <button type="button" onClick={(e) => quickRemoveFromCalendar(e, entry, dateStr, period)} className="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-red-500 transition-opacity flex-shrink-0" title="Retirer">
+                                        <X className="w-3.5 h-3.5" />
+                                      </button>
+                                    )}
                                   </div>
                                   <p className="text-xs text-slate-500">{cs.teacherName || "Non assigné"}</p>
                                   {entry.type === 'override' && <Badge variant="outline" className="mt-1 text-[10px]">modifié</Badge>}
                                 </div>
-                              ) : (
+                              ) : canEditTimetable ? (
                                 <div className="flex items-center justify-center text-slate-300 py-2"><Plus className="w-4 h-4" /></div>
-                              )}
+                              ) : null}
                             </td>
                           );
                         })}
@@ -906,7 +923,7 @@ export default function Timetable() {
       )}
 
       {printTableData && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setPrintTableData(null)}>
+        <div className="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center p-4" onClick={() => setPrintTableData(null)}>
           <div className="bg-white rounded-lg max-w-5xl w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <PrintableTable
               title={printTableData.title}

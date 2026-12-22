@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { supabase } from "@/lib/database";
+import { supabase } from "@/lib/supabase";
 import PageHeader from "@/components/common/PageHeader";
 import {
   Database, Download, Play, FileText, Filter, Plus, X,
@@ -15,6 +15,7 @@ import autoTable from "jspdf-autotable";
 import { useSettings } from '@/contexts/SettingsContext';
 import { drawPdfHeader, drawPdfFooter, hexToRgb } from "@/lib/pdfBranding";
 import PrintableTable from "@/components/common/PrintableTable";
+import PrintPreviewModal from "@/components/common/PrintPreviewModal";
 import { getTheme } from "@/lib/themes";
 import { notify } from "@/lib/notify";
 import { useConfirm } from "@/contexts/ConfirmContext";
@@ -1007,19 +1008,17 @@ export default function DatabaseQuery() {
         </Card>
       )}
 
-      {printTableData && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setPrintTableData(null)}>
-          <div className="bg-white rounded-lg max-w-5xl w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <PrintableTable
-              title={printTableData.title}
-              subtitleLines={printTableData.subtitleLines}
-              headers={printTableData.headers}
-              rows={printTableData.rows}
-              onClose={() => setPrintTableData(null)}
-            />
-          </div>
-        </div>
-      )}
+      <PrintPreviewModal open={!!printTableData} onClose={() => setPrintTableData(null)}>
+        {printTableData && (
+          <PrintableTable
+            title={printTableData.title}
+            subtitleLines={printTableData.subtitleLines}
+            headers={printTableData.headers}
+            rows={printTableData.rows}
+            onClose={() => setPrintTableData(null)}
+          />
+        )}
+      </PrintPreviewModal>
     </div>
   );
 }

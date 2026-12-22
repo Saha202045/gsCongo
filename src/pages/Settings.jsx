@@ -1,20 +1,30 @@
 import React, { useState, useEffect } from "react";
-import { supabase } from "@/lib/database";
+import { supabase } from "@/lib/supabase";
+import { useAuth } from "@/contexts/AuthContext";
 import { useSettings } from "@/contexts/SettingsContext";
+import { useSchoolYear } from "@/contexts/SchoolYearContext";
+import { useConfirm } from "@/contexts/ConfirmContext";
 import { THEMES } from "@/lib/themes";
+import { buildBackup, restoreBackup, validateBackup } from "@/lib/backup";
 import PageHeader from "@/components/common/PageHeader";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Camera, X, Check, SlidersHorizontal, Download, Upload } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Camera, X, Check, SlidersHorizontal, Calendar, Download, Upload } from "lucide-react";
 import { notify } from "@/lib/notify";
 
 export default function Settings() {
+  const { can } = useAuth();
+  const confirm = useConfirm();
   const { settings, refreshSettings } = useSettings();
+  const { sharedYear, availableYears, setSelectedYear, isPersonalOverride, clearPersonalOverride } = useSchoolYear();
   const [schoolName, setSchoolName] = useState("");
   const [logoUrl, setLogoUrl] = useState("");
   const [themeKey, setThemeKey] = useState("navy");
+  const [yearDraft, setYearDraft] = useState(sharedYear);
   const [loading, setLoading] = useState(false);
+  const [savingYear, setSavingYear] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
 
@@ -23,6 +33,10 @@ export default function Settings() {
     setLogoUrl(settings.logo_url || "");
     setThemeKey(settings.theme_key || "navy");
   }, [settings]);
+
+  useEffect(() => {
+    setYearDraft(sharedYear);
+  }, [sharedYear]);
 
   const handleLogoChange = (e) => {
     const file = e.target.files[0];
@@ -39,10 +53,17 @@ export default function Settings() {
 
   const removeLogo = () => setLogoUrl("");
 
-  const handleExport = async () => {
+  const handleExportBackup = async () => {
     setExporting(true);
     try {
-      const result = await window.electronAPI.db.export();
+      const backup = await buildBackup();
+      const content = JSON.stringify(backup, null, 2);
+      const result = await window.electronAPI.file.save({
+        content,
+        defaultName: `gsCongo-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`,
+        filterName: 'Sauvegarde gsCongo',
+        filterExtensions: ['json']
+      });
       if (result.success) {
         notify(`Sauvegarde enregistrée : ${result.path}`);
       } else if (!result.canceled) {
@@ -56,19 +77,63 @@ export default function Settings() {
     }
   };
 
-  const handleImport = async () => {
+  const handleImportBackup = async () => {
     setImporting(true);
     try {
-      const result = await window.electronAPI.db.import();
-      // En cas de succès, l'application redémarre automatiquement côté Electron
-      if (!result.success && !result.canceled) {
-        notify(result.error || "Erreur lors de l'import", { variant: 'destructive' });
+      const opened = await window.electronAPI.file.open({
+        filterName: 'Sauvegarde gsCongo',
+        filterExtensions: ['json']
+      });
+      if (opened.canceled) return;
+      if (!opened.success) {
+        notify(opened.error || "Erreur lors de l'ouverture du fichier", { variant: 'destructive' });
+        return;
+      }
+
+      let backup;
+      try {
+        backup = JSON.parse(opened.content);
+      } catch {
+        notify("Ce fichier n'est pas une sauvegarde JSON valide", { variant: 'destructive' });
+        return;
+      }
+
+      const validationError = validateBackup(backup);
+      if (validationError) {
+        notify(validationError, { variant: 'destructive' });
+        return;
+      }
+
+      const rowCount = Object.values(backup.tables).reduce((sum, rows) => sum + (rows?.length || 0), 0);
+      const dateLabel = backup.exported_at ? new Date(backup.exported_at).toLocaleString('fr-FR') : 'date inconnue';
+      if (!(await confirm(
+        `Restaurer cette sauvegarde (${dateLabel}, ${rowCount} enregistrement(s)) ? ` +
+        `Les données existantes portant les mêmes identifiants seront écrasées. Rien ne sera supprimé.`
+      ))) {
+        return;
+      }
+
+      const results = await restoreBackup(backup);
+      const errors = results.filter(r => r.status === 'error');
+      if (errors.length > 0) {
+        notify(`Restauration terminée avec des erreurs sur : ${errors.map(e => e.table).join(', ')}`, { variant: 'destructive' });
+      } else {
+        notify('Sauvegarde restaurée avec succès');
       }
     } catch (error) {
       console.error('Erreur import:', error);
-      notify("Erreur lors de l'import", { variant: 'destructive' });
+      notify("Erreur lors de la restauration", { variant: 'destructive' });
     } finally {
       setImporting(false);
+    }
+  };
+
+  const applyYear = async (scope) => {
+    setSavingYear(true);
+    try {
+      await setSelectedYear(yearDraft, scope);
+    } finally {
+      setSavingYear(false);
     }
   };
 
@@ -81,13 +146,15 @@ export default function Settings() {
         theme_key: themeKey
       };
 
-      const { data: existing } = await supabase.from('app_settings').select('id').eq('id', 'default').maybeSingle();
+      // RLS limite déjà la visibilité à l'école de l'utilisateur connecté, et
+      // une seule ligne app_settings par école est garantie côté base (unique(school_id)).
+      const { data: existing } = await supabase.from('app_settings').select('id').maybeSingle();
 
       if (existing) {
-        const { error } = await supabase.from('app_settings').update(dataToSave).eq('id', 'default');
+        const { error } = await supabase.from('app_settings').update(dataToSave).eq('id', existing.id);
         if (error) throw error;
       } else {
-        const { error } = await supabase.from('app_settings').insert([{ id: 'default', ...dataToSave }]);
+        const { error } = await supabase.from('app_settings').insert([dataToSave]);
         if (error) throw error;
       }
 
@@ -190,34 +257,85 @@ export default function Settings() {
           </div>
         </div>
 
-        {/* Sauvegarde & Restauration */}
+        {/* Année scolaire */}
         <div className="bg-white rounded-2xl border border-slate-100 p-6">
-          <h3 className="font-semibold text-slate-800 mb-1">Sauvegarde & Restauration</h3>
+          <h3 className="font-semibold text-slate-800 mb-1 flex items-center gap-2">
+            <Calendar className="w-4 h-4" />
+            Année scolaire active
+          </h3>
           <p className="text-xs text-slate-500 mb-4">
-            Les données sont stockées uniquement sur cet ordinateur. Exportez une sauvegarde pour la garder en lieu sûr
-            ou la transférer sur un autre PC, puis importez-la là-bas pour retrouver tout votre travail.
+            Détermine l'année sous laquelle les nouvelles inscriptions, notes et paiements sont enregistrés.
           </p>
 
-          <div className="flex flex-col sm:flex-row gap-3">
-            <Button type="button" variant="outline" onClick={handleExport} disabled={exporting} className="gap-2">
-              <Download className="w-4 h-4" />
-              {exporting ? "Export en cours..." : "Exporter la base de données"}
-            </Button>
-            <Button type="button" variant="outline" onClick={handleImport} disabled={importing} className="gap-2">
-              <Upload className="w-4 h-4" />
-              {importing ? "Import en cours..." : "Importer une sauvegarde"}
+          {can('settings', 'edit') ? (
+            <>
+              <Select value={yearDraft} onValueChange={setYearDraft}>
+                <SelectTrigger className="w-48">
+                  <SelectValue placeholder="Année scolaire" />
+                </SelectTrigger>
+                <SelectContent>
+                  {availableYears.map(year => (
+                    <SelectItem key={year} value={year}>{year}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              <div className="flex flex-wrap gap-3 mt-4">
+                <Button onClick={() => applyYear('school')} disabled={savingYear} className="bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-light)]">
+                  Appliquer à toute l'école
+                </Button>
+                <Button onClick={() => applyYear('me')} disabled={savingYear} variant="outline">
+                  Appliquer seulement pour moi (consultation)
+                </Button>
+                {isPersonalOverride && (
+                  <Button onClick={clearPersonalOverride} variant="ghost" className="text-slate-500">
+                    Revenir à l'année de l'école ({sharedYear})
+                  </Button>
+                )}
+              </div>
+              <p className="text-xs text-slate-500 mt-3">
+                "Toute l'école" change l'année pour tous les utilisateurs. "Seulement pour moi" vous laisse consulter une autre année sans rien changer pour les autres.
+              </p>
+            </>
+          ) : (
+            <p className="text-sm text-slate-700">
+              Année active : <span className="font-semibold">{sharedYear}</span>
+            </p>
+          )}
+        </div>
+
+        {/* Sauvegarde & Restauration */}
+        {can('settings', 'edit') && (
+          <div className="bg-white rounded-2xl border border-slate-100 p-6">
+            <h3 className="font-semibold text-slate-800 mb-1">Sauvegarde & Restauration</h3>
+            <p className="text-xs text-slate-500 mb-4">
+              Exportez une copie de toutes les données de l'école (élèves, notes, paiements...) dans un fichier,
+              à garder en lieu sûr. En cas de besoin, importez-le pour réinjecter ces données.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-3">
+              <Button type="button" variant="outline" onClick={handleExportBackup} disabled={exporting} className="gap-2">
+                <Download className="w-4 h-4" />
+                {exporting ? "Export en cours..." : "Exporter mes données"}
+              </Button>
+              <Button type="button" variant="outline" onClick={handleImportBackup} disabled={importing} className="gap-2">
+                <Upload className="w-4 h-4" />
+                {importing ? "Import en cours..." : "Importer une sauvegarde"}
+              </Button>
+            </div>
+            <p className="text-xs text-amber-600 mt-3">
+              L'import réinsère/met à jour les données du fichier choisi. Les enregistrements déjà existants
+              portant les mêmes identifiants sont écrasés — rien n'est supprimé.
+            </p>
+          </div>
+        )}
+
+        {can('settings', 'edit') && (
+          <div className="flex justify-end">
+            <Button onClick={handleSave} disabled={loading} className="bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-light)]">
+              {loading ? "Enregistrement..." : "Enregistrer"}
             </Button>
           </div>
-          <p className="text-xs text-amber-600 mt-3">
-            L'import remplace toutes les données actuelles par celles du fichier choisi et redémarre l'application.
-          </p>
-        </div>
-
-        <div className="flex justify-end">
-          <Button onClick={handleSave} disabled={loading} className="bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-light)]">
-            {loading ? "Enregistrement..." : "Enregistrer"}
-          </Button>
-        </div>
+        )}
       </div>
     </div>
   );

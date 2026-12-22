@@ -20,7 +20,8 @@ import {
   ChevronRight,
   BookMarked,
   CalendarClock,
-  SlidersHorizontal
+  SlidersHorizontal,
+  ShieldCheck
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -47,27 +48,30 @@ const createPageUrl = (pageName) => {
     Payroll: "/payroll",
     //ChatbotSaha: "/chatbot-saha",
     //Archives: "/archives"
-    SettingsPage: "/settings"
+    SettingsPage: "/settings",
+    UsersRoles: "/users"
   };
   return routes[pageName] || "/";
 };
 
+// `resource` absent = toujours visible (ex: Tableau de bord), sinon soumis à can(resource, 'view')
 const menuItems = [
   { name: "Tableau de bord", icon: LayoutDashboard, page: "Dashboard" },
-  { name: "Classes", icon: BookOpen, page: "Classes" },
-  { name: "Élèves", icon: GraduationCap, page: "Students" },
-  { name: "Matières", icon: BookMarked, page: "Subjects" },
-  { name: "Enseignants", icon: Users, page: "Teachers" },
-  { name: "Emploi du temps", icon: CalendarClock, page: "Timetable" },
-  { name: "Notes", icon: ClipboardList, page: "Grades" },
-  { name: "Bulletins", icon: Receipt, page: "ReportCards" },
-  { name: "Paiements", icon: CreditCard, page: "Payments" },
-  { name: "Requêteur", icon: Settings, page: "DatabaseQuery" },
-  { name: "Paramètres", icon: SlidersHorizontal, page: "SettingsPage" },
+  { name: "Classes", icon: BookOpen, page: "Classes", resource: "classes" },
+  { name: "Élèves", icon: GraduationCap, page: "Students", resource: "students" },
+  { name: "Matières", icon: BookMarked, page: "Subjects", resource: "subjects" },
+  { name: "Enseignants", icon: Users, page: "Teachers", resource: "teachers" },
+  { name: "Emploi du temps", icon: CalendarClock, page: "Timetable", resource: "timetable" },
+  { name: "Notes", icon: ClipboardList, page: "Grades", resource: "grades" },
+  { name: "Bulletins", icon: Receipt, page: "ReportCards", resource: "report_cards" },
+  { name: "Paiements", icon: CreditCard, page: "Payments", resource: "payments" },
+  { name: "Requêteur", icon: Settings, page: "DatabaseQuery", resource: "database_query" },
+  { name: "Utilisateurs & Rôles", icon: ShieldCheck, page: "UsersRoles", resource: "users" },
+  { name: "Paramètres", icon: SlidersHorizontal, page: "SettingsPage", resource: "settings" },
 ];
 
 export default function Layout({ children }) {
-  const { user, signOut } = useAuth();
+  const { user, signOut, can } = useAuth();
   const { settings } = useSettings();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -143,7 +147,7 @@ export default function Layout({ children }) {
               <div className="min-w-0">
                 <h1 className="font-bold text-lg text-slate-800">EduGestion</h1>
                 {settings.school_name && (
-                  <p className="text-xs font-medium truncate text-[var(--brand-primary)]">{settings.school_name}</p>
+                  <p className="text-sm font-medium truncate text-[var(--brand-primary)]">{settings.school_name}</p>
                 )}
               </div>
             </div>
@@ -181,7 +185,7 @@ export default function Layout({ children }) {
 
         {/* Navigation - SCROLLABLE */}
         <nav className="flex-1 overflow-y-auto p-4 space-y-1">
-          {menuItems.map((item) => {
+          {menuItems.filter(item => !item.resource || can(item.resource, 'view')).map((item) => {
             const isActive = location.pathname === createPageUrl(item.page);
             return (
               <Link

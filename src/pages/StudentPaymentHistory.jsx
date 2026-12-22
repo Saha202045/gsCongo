@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from "react";
-import { supabase } from "@/lib/database";
+import { supabase } from "@/lib/supabase";
+import { useAuth } from '@/contexts/AuthContext';
 import { useSchoolYear } from '@/contexts/SchoolYearContext';
 import { useSearchParams, useNavigate } from "react-router-dom";
 import PageHeader from "@/components/common/PageHeader";
 import InvoicePrint from "@/components/payments/InvoicePrint";
+import PrintPreviewModal from "@/components/common/PrintPreviewModal";
 import PaymentForm from "@/components/payments/PaymentForm";
 import { ArrowLeft, Receipt, Calendar, DollarSign, CreditCard, Printer, Pencil, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -19,6 +21,7 @@ import { getTheme } from "@/lib/themes";
 import { formatAmount } from "@/lib/formatNumber";
 
 export default function StudentPaymentHistory() {
+  const { can } = useAuth();
   const { selectedYear } = useSchoolYear();
   const { settings } = useSettings();
   const [searchParams] = useSearchParams();
@@ -466,14 +469,16 @@ export default function StudentPaymentHistory() {
                   </div>
 
                   <div className="flex flex-col gap-2 ml-4">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setEditingPayment(payment)}
-                    >
-                      <Pencil className="w-4 h-4 mr-2" />
-                      Modifier
-                    </Button>
+                    {can('payments', 'edit') && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setEditingPayment(payment)}
+                      >
+                        <Pencil className="w-4 h-4 mr-2" />
+                        Modifier
+                      </Button>
+                    )}
                     <Button
                       variant="outline"
                       size="sm"
@@ -508,20 +513,18 @@ export default function StudentPaymentHistory() {
       />
 
       {/* Modal d'impression */}
-      {printPayment && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setPrintPayment(null)}>
-          <div className="bg-white rounded-lg max-w-4xl w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <InvoicePrint
-              payment={printPayment.payment}
-              student={printPayment.student}
-              classData={printPayment.classData}
-              totalPaid={printPayment.totalPaid}
-              balance={printPayment.balance}
-              onClose={() => setPrintPayment(null)}
-            />
-          </div>
-        </div>
-      )}
+      <PrintPreviewModal open={!!printPayment} onClose={() => setPrintPayment(null)} className="max-w-4xl">
+        {printPayment && (
+          <InvoicePrint
+            payment={printPayment.payment}
+            student={printPayment.student}
+            classData={printPayment.classData}
+            totalPaid={printPayment.totalPaid}
+            balance={printPayment.balance}
+            onClose={() => setPrintPayment(null)}
+          />
+        )}
+      </PrintPreviewModal>
     </div>
   );
 }
