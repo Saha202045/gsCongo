@@ -8,7 +8,7 @@ import StatCard from "@/components/common/StatCard";
 import { GraduationCap, Users, BookOpen, CreditCard, TrendingUp, Calendar } from "lucide-react";
 
 export default function Dashboard() {
-  const { can } = useAuth();
+  const { can, profile, loading: authLoading } = useAuth();
   const { selectedYear } = useSchoolYear(); // ✅ Récupère l'année sélectionnée
 
   const [students, setStudents] = useState([]);
@@ -18,8 +18,14 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    // Dépend aussi de `profile` (pas seulement `authLoading`) : les droits
+    // peuvent encore se corriger juste après que `loading` soit passé à false
+    // (un second événement d'authentification peut réappliquer le profil) —
+    // sans ça, le tableau de bord gardait les tableaux vides du tout premier
+    // chargement et ne se relançait jamais avec les bons droits.
+    if (authLoading) return;
     loadData();
-  }, []);
+  }, [authLoading, profile]);
 
   const loadData = async () => {
     try {

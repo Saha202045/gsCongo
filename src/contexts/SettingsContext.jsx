@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
 import { getTheme, DEFAULT_THEME_KEY } from '@/lib/themes';
+import { useAuth } from '@/contexts/AuthContext';
 
 const SettingsContext = createContext();
 
@@ -31,6 +32,7 @@ function applyThemeToDocument(themeKey) {
 }
 
 export const SettingsProvider = ({ children }) => {
+  const { user } = useAuth();
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -38,7 +40,8 @@ export const SettingsProvider = ({ children }) => {
     try {
       // RLS limite déjà la visibilité à l'école de l'utilisateur connecté, et
       // une seule ligne app_settings par école est garantie côté base (unique(school_id)).
-      const { data } = await supabase.from('app_settings').select('*').maybeSingle();
+      const { data, error } = await supabase.from('app_settings').select('*').maybeSingle();
+      if (error) throw error;
       const next = data || DEFAULT_SETTINGS;
       setSettings(next);
       applyThemeToDocument(next.theme_key);
@@ -50,8 +53,14 @@ export const SettingsProvider = ({ children }) => {
   };
 
   useEffect(() => {
+    // Dépend de l'utilisateur connecté (pas juste du montage) : au démarrage,
+    // la session Supabase peut ne pas encore être restaurée quand ce premier
+    // chargement part, auquel cas la RLS ne renvoie rien et on reste bloqué
+    // sur les valeurs par défaut (ex: année scolaire non définie) tant que
+    // rien ne redéclenche un rechargement. Se re-synchroniser à chaque
+    // changement d'utilisateur (login/logout/switch de compte) élimine ce cas.
     refreshSettings();
-  }, []);
+  }, [user?.id]);
 
   return (
     <SettingsContext.Provider value={{ settings, refreshSettings, isLoading }}>

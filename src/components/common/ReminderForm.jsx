@@ -17,12 +17,15 @@ export default function ReminderForm({ open, onClose, reminder, onSave }) {
   useEffect(() => {
     if (open) {
       if (reminder) {
-        const [date, time] = (reminder.remind_at || "").split("T");
+        // reminder.remind_at est un timestamptz (vrai instant, en UTC) : on le
+        // reconvertit en date/heure locale pour les deux champs du formulaire.
+        const d = reminder.remind_at ? new Date(reminder.remind_at) : new Date();
+        const pad = (n) => String(n).padStart(2, "0");
         setForm({
           title: reminder.title || "",
           message: reminder.message || "",
-          date: date || "",
-          time: time || "08:00"
+          date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
+          time: `${pad(d.getHours())}:${pad(d.getMinutes())}`
         });
       } else {
         const now = new Date();
@@ -57,13 +60,17 @@ export default function ReminderForm({ open, onClose, reminder, onSave }) {
     setErrors({});
     setLoading(true);
     try {
+      // `new Date("YYYY-MM-DDTHH:mm")` (sans fuseau) est interprété en heure
+      // locale par le moteur JS — on convertit ensuite en UTC pour la colonne
+      // timestamptz, plutôt que d'envoyer la chaîne "naïve" telle quelle
+      // (qui serait alors mal réinterprétée côté base).
       const dataToSave = {
         title: form.title.trim(),
         message: form.message.trim() || null,
         type: 'custom_reminder',
         priority: 'medium',
         is_read: 0,
-        remind_at: `${form.date}T${form.time}`
+        remind_at: new Date(`${form.date}T${form.time}`).toISOString()
       };
 
       if (reminder?.id) {

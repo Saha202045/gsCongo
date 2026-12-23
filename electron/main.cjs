@@ -14,7 +14,12 @@ function createWindow() {
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
-      preload: path.join(__dirname, 'preload.cjs')
+      preload: path.join(__dirname, 'preload.cjs'),
+      // Sans ça, Chromium ralentit les timers (setInterval) quand la fenêtre
+      // n'est pas au premier plan — les rappels programmés (cloche de
+      // notifications) arrivaient alors en retard tant qu'on ne cliquait pas
+      // dans la fenêtre pour lui redonner le focus.
+      backgroundThrottling: false
     }
   });
 

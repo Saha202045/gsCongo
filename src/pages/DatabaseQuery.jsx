@@ -19,6 +19,7 @@ import PrintPreviewModal from "@/components/common/PrintPreviewModal";
 import { getTheme } from "@/lib/themes";
 import { notify } from "@/lib/notify";
 import { useConfirm } from "@/contexts/ConfirmContext";
+import PredefinedReports from "@/components/database-query/PredefinedReports";
 
 export default function DatabaseQuery() {
   const { settings } = useSettings();
@@ -28,7 +29,7 @@ export default function DatabaseQuery() {
   const [allData, setAllData] = useState({});
 
   // États de la requête
-  const [activeTab, setActiveTab] = useState("builder");
+  const [activeTab, setActiveTab] = useState("reports");
   const [selectedTables, setSelectedTables] = useState([]);
   const [joins, setJoins] = useState([]);
   const [filters, setFilters] = useState([]);
@@ -544,12 +545,22 @@ export default function DatabaseQuery() {
     <div>
       <PageHeader
         title="Requêteur de base de données"
-        subtitle="Créez des requêtes avec jointures et filtres multiples"
+        subtitle="Rapports prêts à l'emploi, ou requêtes personnalisées avec jointures et filtres"
       />
 
       {/* Système d'onglets */}
       <div className="mb-6">
         <div className="flex gap-2 border-b">
+          <button
+            onClick={() => setActiveTab("reports")}
+            className={`px-6 py-3 font-medium transition-all ${
+              activeTab === "reports"
+                ? "text-[var(--brand-primary)] border-b-2 border-[var(--brand-primary)]"
+                : "text-slate-500 hover:text-slate-700"
+            }`}
+          >
+            Rapports
+          </button>
           <button
             onClick={() => setActiveTab("builder")}
             className={`px-6 py-3 font-medium transition-all ${
@@ -558,7 +569,7 @@ export default function DatabaseQuery() {
                 : "text-slate-500 hover:text-slate-700"
             }`}
           >
-            Constructeur
+            Requête avancée
           </button>
           <button
             onClick={() => setActiveTab("saved")}
@@ -572,6 +583,9 @@ export default function DatabaseQuery() {
           </button>
         </div>
       </div>
+
+      {/* Onglet Rapports */}
+      {activeTab === "reports" && <PredefinedReports />}
 
       {/* Onglet Builder */}
       {activeTab === "builder" && (

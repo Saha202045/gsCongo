@@ -45,22 +45,26 @@ function pad(n) {
   return String(n).padStart(2, '0');
 }
 
-// ✅ "YYYY-MM-DDTHH:mm" en heure locale — comparable directement en chaîne, et
-// dans le même format que les champs <input type="date"/"time"> du formulaire de rappel
-function nowLocalStr() {
-  const d = new Date();
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
+// ✅ `remind_at` est stocké en timestamptz (vrai instant, en UTC) — on construit
+// toujours un Date en heure locale puis on le convertit, plutôt que d'envoyer une
+// chaîne "naïve" sans fuseau (qui serait alors mal interprétée côté base).
 function futureDateTime(days, time = '08:00') {
   const d = new Date();
   d.setDate(d.getDate() + days);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${time}`;
+  const [hours, minutes] = time.split(':').map(Number);
+  d.setHours(hours, minutes, 0, 0);
+  return d.toISOString();
+}
+
+// ✅ Comparaison de vraies dates (pas de chaînes) pour éviter tout décalage de
+// fuseau horaire ou de format entre l'instant stocké et l'heure actuelle.
+function isDue(remindAt) {
+  return new Date(remindAt) <= new Date();
 }
 
 function formatReminderDateTime(remindAt) {
-  const [datePart, timePart] = remindAt.split('T');
-  return `${parseLocalDate(datePart).toLocaleDateString('fr-FR')} à ${timePart}`;
+  const d = new Date(remindAt);
+  return `${d.toLocaleDateString('fr-FR')} à ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 // ✅ Fait apparaître une vraie notification système (Windows/macOS), pour ne pas dépendre
@@ -96,7 +100,14 @@ export default function NotificationBell() {
   useEffect(() => {
     syncNotifications();
     const interval = setInterval(syncNotifications, REFRESH_INTERVAL_MS);
-    return () => clearInterval(interval);
+    // Filet de sécurité : si la fenêtre a perdu le focus (minimisée, en arrière-plan),
+    // les timers peuvent être ralentis par le système — on revérifie dès qu'elle
+    // redevient active, sans attendre le prochain tick de l'intervalle.
+    window.addEventListener('focus', syncNotifications);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', syncNotifications);
+    };
   }, [selectedYear]);
 
   // ✅ Régénère les notifications de paiement de trimestre non enregistré à partir des données
@@ -185,9 +196,8 @@ export default function NotificationBell() {
 
       // ✅ Masque celles reportées ou programmées ("me le rappeler plus tard" / rappel futur)
       // tant que la date+heure choisie n'est pas atteinte
-      const nowStr = nowLocalStr();
-      const visibleTuition = (finalTuition || []).filter(n => !n.remind_at || n.remind_at <= nowStr);
-      const visibleCustom = (customRes.data || []).filter(n => !n.remind_at || n.remind_at <= nowStr);
+      const visibleTuition = (finalTuition || []).filter(n => !n.remind_at || isDue(n.remind_at));
+      const visibleCustom = (customRes.data || []).filter(n => !n.remind_at || isDue(n.remind_at));
 
       const merged = [...visibleTuition, ...visibleCustom];
       merged.sort((a, b) => (a.priority === b.priority ? 0 : a.priority === 'high' ? -1 : 1));

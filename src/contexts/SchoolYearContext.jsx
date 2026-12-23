@@ -59,8 +59,14 @@ export const SchoolYearProvider = ({ children }) => {
     }
 
     try {
-      if (settings.id && settings.id !== 'default') {
-        const { error } = await supabase.from('app_settings').update({ selected_year: year }).eq('id', settings.id);
+      // Revérifie juste avant d'écrire (plutôt que de se fier à `settings.id` mis en
+      // cache, qui peut encore valoir le sentinel 'default' si le chargement initial
+      // des paramètres n'est pas encore terminé) — même pattern que Settings.jsx.
+      const { data: existing, error: selectError } = await supabase.from('app_settings').select('id').maybeSingle();
+      if (selectError) throw selectError;
+
+      if (existing) {
+        const { error } = await supabase.from('app_settings').update({ selected_year: year }).eq('id', existing.id);
         if (error) throw error;
       } else {
         const { error } = await supabase.from('app_settings').insert([{ selected_year: year }]);
