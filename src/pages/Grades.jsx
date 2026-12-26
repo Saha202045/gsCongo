@@ -3,6 +3,7 @@ import { supabase } from "@/lib/supabase";
 import { useAuth } from '@/contexts/AuthContext';
 import { useSchoolYear } from '@/contexts/SchoolYearContext';
 import { useSettings } from '@/contexts/SettingsContext';
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { drawPdfHeader, drawPdfFooter, hexToRgb } from "@/lib/pdfBranding";
 import PrintableTable from "@/components/common/PrintableTable";
 import { getTheme } from "@/lib/themes";
@@ -23,7 +24,7 @@ import autoTable from "jspdf-autotable";
 import { notify } from "@/lib/notify";
 
 export default function Grades() {
-  const { can } = useAuth();
+  const { can, schoolId } = useAuth();
   const { selectedYear } = useSchoolYear(); //  Année scolaire active
   const { settings } = useSettings();
   
@@ -116,6 +117,8 @@ export default function Grades() {
       setIsLoading(false);
     }
   };
+
+  useRealtimeRefresh(['grades', 'students', 'class_subjects', 'subjects', 'classes'], schoolId, loadData);
 
   const handleDelete = async () => {
     try {

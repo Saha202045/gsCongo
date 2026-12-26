@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from "@/lib/supabase";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import PageHeader from "@/components/common/PageHeader";
 import TeacherForm from "@/components/teachers/TeacherForm";
 import { Users, Mail, Phone, Edit, Trash2 } from "lucide-react";
@@ -16,7 +17,7 @@ const statusColors = {
 };
 
 export default function Teachers() {
-  const { can } = useAuth();
+  const { can, schoolId } = useAuth();
   const [teachers, setTeachers] = useState([]);
   const [catalogSubjects, setCatalogSubjects] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -44,6 +45,8 @@ export default function Teachers() {
       setIsLoading(false);
     }
   };
+
+  useRealtimeRefresh(['teachers', 'subjects'], schoolId, loadData);
 
   // ✅ Résout les ids stockés dans teacher.subjects en noms du catalogue (ignore les références obsolètes)
   const getTeacherSubjectNames = (teacher) => {

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from '@/contexts/AuthContext';
 import { useSchoolYear } from '@/contexts/SchoolYearContext';
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import PageHeader from "@/components/common/PageHeader";
 import EmptyState from "@/components/common/EmptyState";
 import ClassForm from "@/components/classes/ClassForm";
@@ -12,7 +13,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { notify } from "@/lib/notify";
 
 export default function Classes() {
-  const { can } = useAuth();
+  const { can, schoolId } = useAuth();
   const { selectedYear } = useSchoolYear();
   const [showForm, setShowForm] = useState(false);
   const [selectedClass, setSelectedClass] = useState(null);
@@ -45,6 +46,8 @@ export default function Classes() {
       setIsLoading(false);
     }
   };
+
+  useRealtimeRefresh(['classes', 'students', 'teachers'], schoolId, loadData);
 
   const handleDelete = async () => {
     try {

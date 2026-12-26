@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from '@/contexts/AuthContext';
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import PageHeader from "@/components/common/PageHeader";
 import EmptyState from "@/components/common/EmptyState";
 import SubjectForm from "@/components/subjects/SubjectForm";
@@ -11,7 +12,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { notify } from "@/lib/notify";
 
 export default function Subjects() {
-  const { can } = useAuth();
+  const { can, schoolId } = useAuth();
   const [showForm, setShowForm] = useState(false);
   const [selectedSubject, setSelectedSubject] = useState(null);
   const [deleteSubject, setDeleteSubject] = useState(null);
@@ -43,6 +44,8 @@ export default function Subjects() {
       setIsLoading(false);
     }
   };
+
+  useRealtimeRefresh(['subjects', 'classes', 'teachers'], schoolId, loadData);
 
   const requestDelete = async (subject) => {
     const { data: usages } = await supabase

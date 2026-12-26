@@ -10,7 +10,7 @@
 // sont déjà disponibles en variables d'environnement pour toute Edge
 // Function, pas besoin de les définir à la main).
 //
-// Corps de requête attendu : { action: 'create' | 'delete' | 'block' | 'unblock', ... }
+// Corps de requête attendu : { action: 'create' | 'delete' | 'block' | 'unblock' | 'reset-password', ... }
 // (action omise = 'create', pour rester compatible avec l'appel existant)
 //
 // Déploiement (Dashboard Supabase, pas de CLI nécessaire) :
@@ -70,9 +70,10 @@ Deno.serve(async (req) => {
     const action = body.action || "create";
 
     // ------------------------------------------------------------------
-    // Suppression / blocage / déblocage : logique commune de vérification
+    // Suppression / blocage / déblocage / réinitialisation de mot de passe :
+    // logique commune de vérification
     // ------------------------------------------------------------------
-    if (action === "delete" || action === "block" || action === "unblock") {
+    if (action === "delete" || action === "block" || action === "unblock" || action === "reset-password") {
       const requiredPermission = action === "delete" ? "can_delete" : "can_edit";
       if (!hasPermission(requiredPermission)) {
         return jsonResponse({ error: "Droits insuffisants pour cette action" }, 403);
@@ -110,6 +111,16 @@ Deno.serve(async (req) => {
 
       if (action === "delete") {
         const { error } = await adminClient.auth.admin.deleteUser(user_id);
+        if (error) return jsonResponse({ error: error.message }, 400);
+        return jsonResponse({ success: true });
+      }
+
+      if (action === "reset-password") {
+        const { new_password } = body;
+        if (!new_password || new_password.length < 6) {
+          return jsonResponse({ error: "Le nouveau mot de passe doit contenir au moins 6 caractères" }, 400);
+        }
+        const { error } = await adminClient.auth.admin.updateUserById(user_id, { password: new_password });
         if (error) return jsonResponse({ error: error.message }, 400);
         return jsonResponse({ success: true });
       }

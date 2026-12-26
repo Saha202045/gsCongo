@@ -6,6 +6,7 @@ import { drawPdfHeader, drawPdfFooter, hexToRgb } from "@/lib/pdfBranding";
 import PrintableTable from "@/components/common/PrintableTable";
 import { getTheme } from "@/lib/themes";
 import { supabase } from "@/lib/supabase";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import PageHeader from "@/components/common/PageHeader";
 import DataTable from "@/components/common/DataTable";
 import EmptyState from "@/components/common/EmptyState";
@@ -25,7 +26,7 @@ import { notify } from "@/lib/notify";
 import { formatAmount } from "@/lib/formatNumber";
 
 export default function Students() {
-  const { can } = useAuth();
+  const { can, schoolId } = useAuth();
   const { selectedYear } = useSchoolYear();
   const { settings } = useSettings();
   const [showForm, setShowForm] = useState(false);
@@ -75,6 +76,8 @@ export default function Students() {
       setIsLoading(false);
     }
   };
+
+  useRealtimeRefresh(['students', 'classes', 'payments'], schoolId, loadData);
 
   const handleDelete = async () => {
     try {

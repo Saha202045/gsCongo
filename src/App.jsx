@@ -1,10 +1,12 @@
 import { HashRouter, Routes, Route } from 'react-router-dom';
+import { isServerConfigured } from '@/lib/supabase';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { SchoolYearProvider } from '@/contexts/SchoolYearContext';
 import { SettingsProvider } from '@/contexts/SettingsContext';
 import { ConfirmProvider } from '@/contexts/ConfirmContext';
 import { Toaster } from '@/components/ui/toaster';
 import AuthGuard from '@/components/auth/AuthGuard';
+import ServerSetup from './pages/ServerSetup'
 import Login from './pages/auth/Login'
 import Register from './pages/auth/Register'
 import ForgotPassword from './pages/auth/ForgotPassword'
@@ -24,6 +26,13 @@ import Settings from './pages/Settings'
 import UsersRoles from './pages/UsersRoles'
 
 function App() {
+  // Tant que l'app ne connaît pas l'adresse du serveur de l'école (PC admin en
+  // réseau local), on ne peut rien faire d'autre que la configurer : pas de
+  // routeur, pas d'auth, pas de données tant que ce n'est pas fait.
+  if (!isServerConfigured) {
+    return <ServerSetup />;
+  }
+
   return (
     <HashRouter>
       <AuthProvider>

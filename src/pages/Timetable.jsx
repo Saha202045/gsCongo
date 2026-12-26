@@ -8,6 +8,7 @@ import PrintableTable from "@/components/common/PrintableTable";
 import { getTheme } from "@/lib/themes";
 import { findConflictingSlot } from "@/lib/timetableConflict";
 import { getEffectiveEntry, getHolidayForDate, findConflictForDate } from "@/lib/timetableSchedule";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import PageHeader from "@/components/common/PageHeader";
 import EmptyState from "@/components/common/EmptyState";
 import PeriodsManager from "@/components/timetable/PeriodsManager";
@@ -35,7 +36,7 @@ const DAYS = [
 ];
 
 export default function Timetable() {
-  const { can } = useAuth();
+  const { can, schoolId } = useAuth();
   // Clic sur une case (créer/modifier) et glisser-déposer exigent le même
   // niveau de droit ; le retrait exige spécifiquement le droit "Supprimer".
   const canEditTimetable = can('timetable', 'edit') || can('timetable', 'create');
@@ -117,6 +118,12 @@ export default function Timetable() {
       setIsLoading(false);
     }
   };
+
+  useRealtimeRefresh(
+    ['classes', 'teachers', 'subjects', 'class_subjects', 'timetable_slots', 'time_periods', 'timetable_overrides', 'holidays'],
+    schoolId,
+    loadData
+  );
 
   const periodLabel = (period) => {
     const autoLabel = `${period.start_time} – ${period.end_time}`;

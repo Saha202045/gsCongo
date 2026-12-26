@@ -53,6 +53,48 @@ ipcMain.on('get-app-version', (event) => {
   event.returnValue = app.getVersion();
 });
 
+// Config de connexion au serveur Supabase (auto-hébergé sur le PC admin en
+// réseau local). Stockée en JSON dans le dossier utilisateur de l'app, pour
+// que chaque poste installé puisse pointer vers l'adresse locale de son école
+// au lieu d'une URL cloud unique figée dans le code.
+const serverConfigPath = path.join(app.getPath('userData'), 'server-config.json');
+
+function readServerConfig() {
+  try {
+    if (!fs.existsSync(serverConfigPath)) {
+      return null;
+    }
+    return JSON.parse(fs.readFileSync(serverConfigPath, 'utf-8'));
+  } catch (error) {
+    console.error('Erreur lecture config serveur:', error);
+    return null;
+  }
+}
+
+ipcMain.handle('config:get', () => readServerConfig());
+
+// Version synchrone nécessaire au chargement du module src/lib/supabase.js,
+// qui doit connaître l'URL du serveur avant de créer le client Supabase,
+// avant même le premier rendu de l'app (même logique que get-app-version).
+ipcMain.on('config:get-sync', (event) => {
+  event.returnValue = readServerConfig();
+});
+
+ipcMain.handle('config:set', (event, config) => {
+  try {
+    fs.writeFileSync(serverConfigPath, JSON.stringify(config, null, 2), 'utf-8');
+    return { success: true };
+  } catch (error) {
+    console.error('Erreur écriture config serveur:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+ipcMain.handle('app:restart', () => {
+  app.relaunch();
+  app.exit(0);
+});
+
 // Pont générique fichier <-> boîte de dialogue native, utilisé par la
 // sauvegarde/restauration cloud (le contenu JSON est préparé côté renderer,
 // qui parle à Supabase ; ici on ne fait que lire/écrire le fichier choisi).

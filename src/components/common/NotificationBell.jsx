@@ -4,7 +4,9 @@ import { Bell, AlertCircle, BellRing, BellPlus, Check, Clock, Edit, Trash2 } fro
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { supabase } from "@/lib/supabase";
+import { useAuth } from '@/contexts/AuthContext';
 import { useSchoolYear } from '@/contexts/SchoolYearContext';
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import ReminderForm from '@/components/common/ReminderForm';
 import { useConfirm } from '@/contexts/ConfirmContext';
 
@@ -86,6 +88,7 @@ async function showDesktopNotification(notif) {
 }
 
 export default function NotificationBell() {
+  const { schoolId } = useAuth();
   const { selectedYear } = useSchoolYear();
   const navigate = useNavigate();
   const confirm = useConfirm();
@@ -218,6 +221,8 @@ export default function NotificationBell() {
       setIsLoading(false);
     }
   };
+
+  useRealtimeRefresh(['notifications'], schoolId, syncNotifications);
 
   const acknowledge = async (e, id) => {
     e.stopPropagation();

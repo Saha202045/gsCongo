@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from '@/contexts/AuthContext';
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import PageHeader from "@/components/common/PageHeader";
 import StatCard from "@/components/common/StatCard";
 import EmptyState from "@/components/common/EmptyState";
@@ -35,7 +36,7 @@ const createPageUrl = (pageName) => {
 };
 
 export default function Payments() {
-  const { can } = useAuth();
+  const { can, schoolId } = useAuth();
   const { selectedYear } = useSchoolYear();
   const { settings } = useSettings();
   const [showForm, setShowForm] = useState(false);
@@ -77,6 +78,8 @@ export default function Payments() {
       setIsLoading(false);
     }
   };
+
+  useRealtimeRefresh(['payments', 'students', 'classes'], schoolId, loadData);
 
   // Calculer les statistiques par élève
   const studentPaymentStats = students.map(student => {

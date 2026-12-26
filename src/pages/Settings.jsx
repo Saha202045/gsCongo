@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { supabase } from "@/lib/supabase";
+import { supabase, supabaseUrl } from "@/lib/supabase";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSettings } from "@/contexts/SettingsContext";
 import { useSchoolYear } from "@/contexts/SchoolYearContext";
@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Camera, X, Check, SlidersHorizontal, Calendar, Download, Upload } from "lucide-react";
+import { Camera, X, Check, SlidersHorizontal, Calendar, Download, Upload, Server } from "lucide-react";
 import { notify } from "@/lib/notify";
 
 export default function Settings() {
@@ -27,6 +27,9 @@ export default function Settings() {
   const [savingYear, setSavingYear] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [serverUrl, setServerUrl] = useState(supabaseUrl || "");
+  const [serverKey, setServerKey] = useState("");
+  const [savingServer, setSavingServer] = useState(false);
 
   useEffect(() => {
     setSchoolName(settings.school_name || "");
@@ -125,6 +128,40 @@ export default function Settings() {
       notify("Erreur lors de la restauration", { variant: 'destructive' });
     } finally {
       setImporting(false);
+    }
+  };
+
+  const handleSaveServer = async () => {
+    const url = serverUrl.trim().replace(/\/$/, "");
+    const anonKey = serverKey.trim();
+
+    if (!url) {
+      notify("Veuillez renseigner l'adresse du serveur", { variant: 'destructive' });
+      return;
+    }
+    if (!(await confirm(
+      "Changer l'adresse du serveur redémarre l'application. Confirmer ?"
+    ))) {
+      return;
+    }
+
+    setSavingServer(true);
+    try {
+      // Si la clé n'est pas modifiée, on garde l'actuelle configuration (le
+      // champ reste vide à l'affichage pour ne pas l'exposer en clair).
+      const current = await window.electronAPI.config.get();
+      const result = await window.electronAPI.config.set({
+        url,
+        anonKey: anonKey || current?.anonKey || ""
+      });
+      if (!result?.success) {
+        throw new Error(result?.error || "Échec de l'enregistrement");
+      }
+      await window.electronAPI.restartApp();
+    } catch (error) {
+      console.error('Erreur configuration serveur:', error);
+      notify("Erreur lors de l'enregistrement de la configuration serveur", { variant: 'destructive' });
+      setSavingServer(false);
     }
   };
 
@@ -303,6 +340,41 @@ export default function Settings() {
             </p>
           )}
         </div>
+
+        {/* Connexion au serveur */}
+        {can('settings', 'edit') && (
+          <div className="bg-white rounded-2xl border border-slate-100 p-6">
+            <h3 className="font-semibold text-slate-800 mb-1 flex items-center gap-2">
+              <Server className="w-4 h-4" />
+              Connexion au serveur
+            </h3>
+            <p className="text-xs text-slate-500 mb-4">
+              Adresse du serveur de l'école (PC administrateur sur le réseau local). Changer cette valeur redémarre l'application.
+            </p>
+
+            <div className="space-y-4">
+              <div>
+                <Label>Adresse du serveur</Label>
+                <Input
+                  value={serverUrl}
+                  onChange={(e) => setServerUrl(e.target.value)}
+                  placeholder="http://192.168.1.50:8000"
+                />
+              </div>
+              <div>
+                <Label>Clé du serveur</Label>
+                <Input
+                  value={serverKey}
+                  onChange={(e) => setServerKey(e.target.value)}
+                  placeholder="Laisser vide pour conserver la clé actuelle"
+                />
+              </div>
+              <Button type="button" onClick={handleSaveServer} disabled={savingServer} variant="outline">
+                {savingServer ? "Enregistrement..." : "Enregistrer et redémarrer"}
+              </Button>
+            </div>
+          </div>
+        )}
 
         {/* Sauvegarde & Restauration */}
         {can('settings', 'edit') && (

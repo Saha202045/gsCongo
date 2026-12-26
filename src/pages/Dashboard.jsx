@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from '@/contexts/AuthContext';
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import PageHeader from "@/components/common/PageHeader";
 //import { useSchoolYear } from "@/components/common/SchoolYearFilter"; // ✅ Hook ajouté
 import { useSchoolYear } from '@/contexts/SchoolYearContext';
@@ -8,7 +9,7 @@ import StatCard from "@/components/common/StatCard";
 import { GraduationCap, Users, BookOpen, CreditCard, TrendingUp, Calendar } from "lucide-react";
 
 export default function Dashboard() {
-  const { can, profile, loading: authLoading } = useAuth();
+  const { can, profile, schoolId, loading: authLoading } = useAuth();
   const { selectedYear } = useSchoolYear(); // ✅ Récupère l'année sélectionnée
 
   const [students, setStudents] = useState([]);
@@ -47,6 +48,8 @@ export default function Dashboard() {
       setLoading(false);
     }
   };
+
+  useRealtimeRefresh(['students', 'teachers', 'classes', 'payments'], schoolId, loadData);
 
   // FILTRE PAR ANNÉE SCOLAIRE
   const yearStudents = students.filter(s => s.school_year === selectedYear);

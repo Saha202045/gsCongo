@@ -9,7 +9,8 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ShieldCheck, Trash2, Plus, Loader2, UserPlus, Pencil, Check, X, Lock, Unlock, ChevronDown, ChevronRight } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { ShieldCheck, Trash2, Plus, Loader2, UserPlus, Pencil, Check, X, Lock, Unlock, ChevronDown, ChevronRight, KeyRound } from "lucide-react";
 import { notify } from "@/lib/notify";
 
 const RESOURCES = [
@@ -49,6 +50,9 @@ export default function UsersRoles() {
   const [inviting, setInviting] = useState(false);
   const [userActionLoadingId, setUserActionLoadingId] = useState(null);
   const [expandedRoleIds, setExpandedRoleIds] = useState({});
+  const [resetPasswordUser, setResetPasswordUser] = useState(null);
+  const [newPassword, setNewPassword] = useState("");
+  const [resettingPassword, setResettingPassword] = useState(false);
 
   const toggleRoleExpanded = (roleId) => {
     setExpandedRoleIds(prev => ({ ...prev, [roleId]: !prev[roleId] }));
@@ -191,7 +195,7 @@ export default function UsersRoles() {
     }
   };
 
-  const callUserAction = async (action, user_id) => {
+  const callUserAction = async (action, user_id, extra = {}) => {
     const { data: { session } } = await supabase.auth.getSession();
     const response = await fetch(`${supabaseUrl}/functions/v1/create-user`, {
       method: "POST",
@@ -200,7 +204,7 @@ export default function UsersRoles() {
         "Authorization": `Bearer ${session.access_token}`,
         "apikey": supabaseAnonKey
       },
-      body: JSON.stringify({ action, user_id })
+      body: JSON.stringify({ action, user_id, ...extra })
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Erreur lors de l'action");
@@ -252,6 +256,34 @@ export default function UsersRoles() {
       notify(error.message || "Erreur lors de la suppression", { variant: "destructive" });
     } finally {
       setUserActionLoadingId(null);
+    }
+  };
+
+  const openResetPassword = (u) => {
+    setResetPasswordUser(u);
+    setNewPassword("");
+  };
+
+  const closeResetPassword = () => {
+    setResetPasswordUser(null);
+    setNewPassword("");
+  };
+
+  const handleResetPassword = async () => {
+    if (newPassword.length < 6) {
+      notify("Le mot de passe doit contenir au moins 6 caractères");
+      return;
+    }
+    setResettingPassword(true);
+    try {
+      await callUserAction("reset-password", resetPasswordUser.id, { new_password: newPassword });
+      notify("Mot de passe réinitialisé");
+      closeResetPassword();
+    } catch (error) {
+      console.error("Erreur:", error);
+      notify(error.message || "Erreur lors de la réinitialisation", { variant: "destructive" });
+    } finally {
+      setResettingPassword(false);
     }
   };
 
@@ -492,6 +524,18 @@ export default function UsersRoles() {
                               <Button
                                 size="icon"
                                 variant="ghost"
+                                onClick={() => openResetPassword(u)}
+                                disabled={isLoadingRow}
+                                title="Réinitialiser le mot de passe"
+                                className="text-slate-500 hover:text-slate-700"
+                              >
+                                <KeyRound className="w-4 h-4" />
+                              </Button>
+                            )}
+                            {canEditUsers && (
+                              <Button
+                                size="icon"
+                                variant="ghost"
                                 onClick={() => handleToggleBlock(u)}
                                 disabled={isLoadingRow}
                                 title={u.is_blocked ? "Débloquer" : "Bloquer temporairement"}
@@ -575,6 +619,39 @@ export default function UsersRoles() {
           </div>
         </div>
       )}
+
+      <Dialog open={!!resetPasswordUser} onOpenChange={(open) => { if (!open) closeResetPassword(); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <KeyRound className="w-5 h-5" />
+              Réinitialiser le mot de passe
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-slate-600">
+            Nouveau mot de passe pour {resetPasswordUser?.full_name || resetPasswordUser?.email}. Communiquez-le-lui en lieu sûr.
+          </p>
+          <div>
+            <Label>Nouveau mot de passe</Label>
+            <Input
+              type="text"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Au moins 6 caractères"
+              autoFocus
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={closeResetPassword} disabled={resettingPassword}>
+              Annuler
+            </Button>
+            <Button onClick={handleResetPassword} disabled={resettingPassword}>
+              {resettingPassword ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+              Réinitialiser
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
