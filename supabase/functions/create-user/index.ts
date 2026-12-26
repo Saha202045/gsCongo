@@ -163,7 +163,7 @@ Deno.serve(async (req) => {
       .single();
 
     if (roleError || !targetRole) {
-      return jsonResponse({ error: "Rôle invalide pour cette école" }, 400);
+      return jsonResponse({ error: "Rôle invalide pour cette école", debug: roleError, role_id, callerSchoolId: callerProfile.school_id }, 400);
     }
 
     const { data: created, error: createError } = await adminClient.auth.admin.createUser({
