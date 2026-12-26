@@ -31,6 +31,31 @@ function createWindow() {
   }
 }
 
+// Relaie l'état de la mise à jour à l'interface (bouton "Vérifier les mises à
+// jour" dans Paramètres) : la vérification automatique au démarrage est
+// silencieuse en cas d'échec (ex: PC sans accès Internet), donc ce canal est
+// le seul moyen pour l'utilisateur de voir ce qui se passe réellement.
+function sendUpdateStatus(status, extra = {}) {
+  if (mainWindow) mainWindow.webContents.send('update:status', { status, ...extra });
+}
+
+autoUpdater.on('checking-for-update', () => sendUpdateStatus('checking'));
+autoUpdater.on('update-available', (info) => sendUpdateStatus('available', { version: info.version }));
+autoUpdater.on('update-not-available', () => sendUpdateStatus('not-available'));
+autoUpdater.on('error', (error) => sendUpdateStatus('error', { message: error.message }));
+autoUpdater.on('download-progress', (progress) => sendUpdateStatus('downloading', { percent: progress.percent }));
+autoUpdater.on('update-downloaded', (info) => sendUpdateStatus('downloaded', { version: info.version }));
+
+ipcMain.handle('update:check', () => {
+  if (isDev) return { started: false, reason: 'dev' };
+  autoUpdater.checkForUpdates();
+  return { started: true };
+});
+
+ipcMain.handle('update:install', () => {
+  autoUpdater.quitAndInstall();
+});
+
 app.whenReady().then(() => {
   createWindow();
 

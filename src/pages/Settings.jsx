@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Camera, X, Check, SlidersHorizontal, Calendar, Download, Upload, Server } from "lucide-react";
+import { Camera, X, Check, SlidersHorizontal, Calendar, Download, Upload, Server, RefreshCw } from "lucide-react";
 import { notify } from "@/lib/notify";
 
 export default function Settings() {
@@ -30,6 +30,17 @@ export default function Settings() {
   const [serverUrl, setServerUrl] = useState(supabaseUrl || "");
   const [serverKey, setServerKey] = useState("");
   const [savingServer, setSavingServer] = useState(false);
+  const [updateStatus, setUpdateStatus] = useState(null);
+
+  useEffect(() => {
+    if (!window.electronAPI?.update) return;
+    return window.electronAPI.update.onStatus(setUpdateStatus);
+  }, []);
+
+  const handleCheckUpdate = () => {
+    setUpdateStatus({ status: 'checking' });
+    window.electronAPI.update.check();
+  };
 
   useEffect(() => {
     setSchoolName(settings.school_name || "");
@@ -337,6 +348,49 @@ export default function Settings() {
           ) : (
             <p className="text-sm text-slate-700">
               Année active : <span className="font-semibold">{sharedYear}</span>
+            </p>
+          )}
+        </div>
+
+        {/* Mises à jour */}
+        <div className="bg-white rounded-2xl border border-slate-100 p-6">
+          <h3 className="font-semibold text-slate-800 mb-1 flex items-center gap-2">
+            <RefreshCw className="w-4 h-4" />
+            Mises à jour
+          </h3>
+          <p className="text-xs text-slate-500 mb-4">
+            Version actuelle : v{window.electronAPI?.appVersion || '1.0.0'}. La vérification automatique a lieu au
+            démarrage ; utilisez ce bouton si vous pensez qu'une mise à jour est disponible et n'a pas été détectée
+            (nécessite une connexion Internet).
+          </p>
+
+          <div className="flex items-center gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleCheckUpdate}
+              disabled={updateStatus?.status === 'checking' || updateStatus?.status === 'downloading'}
+              className="gap-2"
+            >
+              <RefreshCw className="w-4 h-4" />
+              Vérifier les mises à jour
+            </Button>
+
+            {updateStatus?.status === 'downloaded' && (
+              <Button type="button" onClick={() => window.electronAPI.update.install()}>
+                Redémarrer et installer
+              </Button>
+            )}
+          </div>
+
+          {updateStatus && (
+            <p className="text-xs text-slate-500 mt-3">
+              {updateStatus.status === 'checking' && "Vérification en cours..."}
+              {updateStatus.status === 'available' && `Nouvelle version ${updateStatus.version || ''} disponible, téléchargement en cours...`}
+              {updateStatus.status === 'not-available' && "L'application est à jour."}
+              {updateStatus.status === 'downloading' && `Téléchargement en cours... ${Math.round(updateStatus.percent || 0)}%`}
+              {updateStatus.status === 'downloaded' && `Version ${updateStatus.version || ''} téléchargée, prête à installer.`}
+              {updateStatus.status === 'error' && `Erreur lors de la vérification (vérifiez la connexion Internet de ce PC) : ${updateStatus.message || ''}`}
             </p>
           )}
         </div>

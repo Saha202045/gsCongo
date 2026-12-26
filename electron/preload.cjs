@@ -11,4 +11,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
     set: (config) => ipcRenderer.invoke('config:set', config),
   },
   restartApp: () => ipcRenderer.invoke('app:restart'),
+  update: {
+    check: () => ipcRenderer.invoke('update:check'),
+    install: () => ipcRenderer.invoke('update:install'),
+    onStatus: (callback) => {
+      const listener = (event, data) => callback(data);
+      ipcRenderer.on('update:status', listener);
+      return () => ipcRenderer.removeListener('update:status', listener);
+    },
+  },
 });
