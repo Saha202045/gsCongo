@@ -35,22 +35,34 @@ export default function PrintableTable({ title, subtitleLines = [], headers, row
       </style>
 
       <div id="printable-content" className="bg-white p-8 rounded-lg border border-slate-200">
-        <div className="flex items-center gap-3 mb-6 pb-4 border-b-2 border-[var(--brand-primary)]">
-          {settings.logo_url ? (
-            <img src={settings.logo_url} alt="Logo" className="w-14 h-14 rounded-xl object-cover flex-shrink-0" />
-          ) : (
-            <div className="w-14 h-14 rounded-xl bg-gradient-to-br from-[var(--brand-primary)] to-[var(--brand-primary-light)] flex items-center justify-center flex-shrink-0">
-              <School className="w-7 h-7 text-white" />
+        {settings.header_image_url ? (
+          <div className="mb-6 pb-4 border-b-2 border-[var(--brand-primary)]">
+            <img src={settings.header_image_url} alt="En-tête" className="w-full object-contain" />
+            <div className="text-center mt-2">
+              <h2 className="text-sm font-semibold text-[var(--brand-primary)] uppercase">{title}</h2>
+              {subtitleLines.length > 0 && (
+                <p className="text-xs text-slate-500">{subtitleLines.join(" • ")}</p>
+              )}
             </div>
-          )}
-          <div>
-            <h1 className="text-xl font-bold text-slate-800">{schoolName}</h1>
-            <h2 className="text-sm font-semibold text-[var(--brand-primary)] uppercase">{title}</h2>
-            {subtitleLines.length > 0 && (
-              <p className="text-xs text-slate-500">{subtitleLines.join(" • ")}</p>
-            )}
           </div>
-        </div>
+        ) : (
+          <div className="flex items-center gap-3 mb-6 pb-4 border-b-2 border-[var(--brand-primary)]">
+            {settings.logo_url ? (
+              <img src={settings.logo_url} alt="Logo" className="w-14 h-14 rounded-xl object-cover flex-shrink-0" />
+            ) : (
+              <div className="w-14 h-14 rounded-xl bg-gradient-to-br from-[var(--brand-primary)] to-[var(--brand-primary-light)] flex items-center justify-center flex-shrink-0">
+                <School className="w-7 h-7 text-white" />
+              </div>
+            )}
+            <div>
+              <h1 className="text-xl font-bold text-slate-800">{schoolName}</h1>
+              <h2 className="text-sm font-semibold text-[var(--brand-primary)] uppercase">{title}</h2>
+              {subtitleLines.length > 0 && (
+                <p className="text-xs text-slate-500">{subtitleLines.join(" • ")}</p>
+              )}
+            </div>
+          </div>
+        )}
 
         <table className="w-full border-collapse text-sm">
           <thead>

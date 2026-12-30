@@ -21,6 +21,7 @@ export default function Settings() {
   const { sharedYear, availableYears, setSelectedYear, isPersonalOverride, clearPersonalOverride } = useSchoolYear();
   const [schoolName, setSchoolName] = useState("");
   const [logoUrl, setLogoUrl] = useState("");
+  const [headerImageUrl, setHeaderImageUrl] = useState("");
   const [themeKey, setThemeKey] = useState("navy");
   const [yearDraft, setYearDraft] = useState(sharedYear);
   const [loading, setLoading] = useState(false);
@@ -45,6 +46,7 @@ export default function Settings() {
   useEffect(() => {
     setSchoolName(settings.school_name || "");
     setLogoUrl(settings.logo_url || "");
+    setHeaderImageUrl(settings.header_image_url || "");
     setThemeKey(settings.theme_key || "navy");
   }, [settings]);
 
@@ -66,6 +68,21 @@ export default function Settings() {
   };
 
   const removeLogo = () => setLogoUrl("");
+
+  const handleHeaderImageChange = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      if (file.size > 2 * 1024 * 1024) {
+        notify("L'en-tête ne doit pas dépasser 2MB");
+        return;
+      }
+      const reader = new FileReader();
+      reader.onloadend = () => setHeaderImageUrl(reader.result);
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const removeHeaderImage = () => setHeaderImageUrl("");
 
   const handleExportBackup = async () => {
     setExporting(true);
@@ -191,6 +208,7 @@ export default function Settings() {
       const dataToSave = {
         school_name: schoolName.trim() || null,
         logo_url: logoUrl || null,
+        header_image_url: headerImageUrl || null,
         theme_key: themeKey
       };
 
@@ -264,6 +282,37 @@ export default function Settings() {
             <p className="text-xs text-slate-500 mt-1">
               Apparaît dans la barre latérale (sous "EduGestion") et en en-tête de tous les documents téléchargés (bulletins, factures, emploi du temps...).
             </p>
+          </div>
+
+          <div className="mt-4 pt-4 border-t">
+            <Label>En-tête personnalisé des documents</Label>
+            <p className="text-xs text-slate-500 mt-1 mb-3">
+              Si vous importez votre propre en-tête (ex: bandeau avec logo et coordonnées de l'école), il remplacera le logo/nom ci-dessus en haut de tous les documents PDF et imprimés (reçus, bulletins, listes...).
+            </p>
+            {headerImageUrl ? (
+              <div className="relative inline-block">
+                <img src={headerImageUrl} alt="En-tête" className="max-h-24 border border-slate-200 rounded-lg bg-white p-2" />
+                <button
+                  type="button"
+                  onClick={removeHeaderImage}
+                  className="absolute -top-2 -right-2 w-7 h-7 bg-red-500 text-white rounded-full flex items-center justify-center hover:bg-red-600 shadow-lg"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            ) : (
+              <div className="w-full max-w-sm h-20 rounded-lg bg-gradient-to-br from-slate-200 to-slate-300 flex items-center justify-center mb-3">
+                <Camera className="w-6 h-6 text-slate-400" />
+              </div>
+            )}
+            <div>
+              <label className="cursor-pointer">
+                <input type="file" accept="image/*" onChange={handleHeaderImageChange} className="hidden" />
+                <span className="px-4 py-2 bg-white border border-slate-300 rounded-lg text-sm hover:bg-slate-50 inline-block mt-3">
+                  {headerImageUrl ? "Changer l'en-tête" : "Importer un en-tête"}
+                </span>
+              </label>
+            </div>
           </div>
         </div>
 

@@ -38,28 +38,43 @@ export default function InvoicePrint({ payment, student, classData, totalPaid, b
 
       <div id="invoice-print" className="bg-white p-8 rounded-lg border border-slate-200">
         {/* En-tête */}
-        <div className="flex items-start justify-between mb-8 pb-6 border-b-2 border-[var(--brand-primary)]">
-          <div className="flex items-center gap-3">
-            {settings.logo_url ? (
-              <img src={settings.logo_url} alt="Logo" className="w-16 h-16 rounded-xl object-cover flex-shrink-0" />
-            ) : (
-              <div className="w-16 h-16 rounded-xl bg-gradient-to-br from-[var(--brand-primary)] to-[var(--brand-primary-light)] flex items-center justify-center flex-shrink-0">
-                <School className="w-8 h-8 text-white" />
+        {settings.header_image_url ? (
+          <div className="mb-8 pb-6 border-b-2 border-[var(--brand-primary)]">
+            <img src={settings.header_image_url} alt="En-tête" className="w-full object-contain" />
+            <div className="flex justify-end mt-3">
+              <div className="text-right">
+                <h2 className="text-xl font-bold text-[var(--brand-primary)] mb-2">REÇU DE PAIEMENT</h2>
+                <p className="text-sm text-slate-600">N° {payment?.receipt_number}</p>
+                <p className="text-sm text-slate-600">
+                  {payment?.payment_date && format(new Date(payment.payment_date), "dd MMMM yyyy", { locale: fr })}
+                </p>
               </div>
-            )}
-            <div>
-              <h1 className="text-2xl font-bold text-slate-800">{schoolName}</h1>
-              {!settings.school_name && <p className="text-sm text-slate-600">École d'Excellence</p>}
             </div>
           </div>
-          <div className="text-right">
-            <h2 className="text-xl font-bold text-[var(--brand-primary)] mb-2">REÇU DE PAIEMENT</h2>
-            <p className="text-sm text-slate-600">N° {payment?.receipt_number}</p>
-            <p className="text-sm text-slate-600">
-              {payment?.payment_date && format(new Date(payment.payment_date), "dd MMMM yyyy", { locale: fr })}
-            </p>
+        ) : (
+          <div className="flex items-start justify-between mb-8 pb-6 border-b-2 border-[var(--brand-primary)]">
+            <div className="flex items-center gap-3">
+              {settings.logo_url ? (
+                <img src={settings.logo_url} alt="Logo" className="w-16 h-16 rounded-xl object-cover flex-shrink-0" />
+              ) : (
+                <div className="w-16 h-16 rounded-xl bg-gradient-to-br from-[var(--brand-primary)] to-[var(--brand-primary-light)] flex items-center justify-center flex-shrink-0">
+                  <School className="w-8 h-8 text-white" />
+                </div>
+              )}
+              <div>
+                <h1 className="text-2xl font-bold text-slate-800">{schoolName}</h1>
+                {!settings.school_name && <p className="text-sm text-slate-600">École d'Excellence</p>}
+              </div>
+            </div>
+            <div className="text-right">
+              <h2 className="text-xl font-bold text-[var(--brand-primary)] mb-2">REÇU DE PAIEMENT</h2>
+              <p className="text-sm text-slate-600">N° {payment?.receipt_number}</p>
+              <p className="text-sm text-slate-600">
+                {payment?.payment_date && format(new Date(payment.payment_date), "dd MMMM yyyy", { locale: fr })}
+              </p>
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Informations élève */}
         <div className="grid grid-cols-2 gap-8 mb-8">
