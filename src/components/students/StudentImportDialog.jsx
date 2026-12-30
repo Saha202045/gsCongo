@@ -8,13 +8,11 @@ import { Download, Upload, Loader2, CheckCircle2, AlertTriangle, XCircle, Pencil
 import { notify } from "@/lib/notify";
 
 const TEMPLATE_HEADERS = [
-  "Nom*", "Prénom*", "Genre", "Matricule", "Date de naissance (AAAA-MM-JJ)",
-  "Classe", "Nom du parent", "Téléphone parent", "Email parent", "Adresse"
+  "Nom*", "Prénom*", "Classe", "Matricule", "Téléphone parent"
 ];
 
 const TEMPLATE_EXAMPLE_ROW = [
-  "Dupont", "Jean", "Masculin", "E2024001", "2015-03-12",
-  "6ème A", "Paul Dupont", "+243 812 345 678", "parent@email.com", "12 avenue de la Paix"
+  "Dupont", "Jean", "6ème A", "E2024001", "+243 812 345 678"
 ];
 
 const StudentImportDialog = forwardRef(function StudentImportDialog(

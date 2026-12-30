@@ -50,7 +50,7 @@ export default function Students() {
   // Gestion des colonnes visibles
   const [visibleColumns, setVisibleColumns] = useState(() => {
     const saved = localStorage.getItem("students_columns");
-    return saved ? JSON.parse(saved) : ["photo", "name", "matricule", "class", "parent", "status", "actions"];
+    return saved ? JSON.parse(saved) : ["photo", "last_name", "first_name", "matricule", "class", "parent", "status", "actions"];
   });
 
   useEffect(() => {
@@ -205,10 +205,10 @@ export default function Students() {
       )
     },
     {
-      key: "name",
-      label: "Nom complet",
+      key: "last_name",
+      label: "Nom",
       header: "Nom",
-      cell: (row) => <span className="font-medium text-slate-800">{row.first_name} {row.last_name}</span>
+      cell: (row) => <span className="font-medium text-slate-800">{row.last_name}</span>
     },
     {
       key: "first_name",
@@ -217,10 +217,10 @@ export default function Students() {
       cell: (row) => <span className="text-slate-700">{row.first_name}</span>
     },
     {
-      key: "last_name",
-      label: "Nom",
-      header: "Nom de famille",
-      cell: (row) => <span className="text-slate-700">{row.last_name}</span>
+      key: "name",
+      label: "Nom complet",
+      header: "Nom complet",
+      cell: (row) => <span className="font-medium text-slate-800">{row.first_name} {row.last_name}</span>
     },
     {
       key: "matricule",
