@@ -534,8 +534,8 @@ export default function Grades() {
       )}
 
       {/*  Filtres */}
-      <div className="flex flex-col sm:flex-row gap-4 mb-6">
-        <div className="relative flex-1">
+      <div className="flex flex-col sm:flex-row flex-wrap gap-3 mb-3">
+        <div className="relative flex-1 min-w-[220px]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <Input
             placeholder="Rechercher un élève..."
@@ -544,9 +544,9 @@ export default function Grades() {
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
-        
+
         <Select value={classFilter} onValueChange={setClassFilter}>
-          <SelectTrigger className="w-full sm:w-48">
+          <SelectTrigger className="w-full sm:w-44">
             <SelectValue placeholder="Classe" />
           </SelectTrigger>
           <SelectContent>
@@ -558,7 +558,7 @@ export default function Grades() {
         </Select>
 
         <Select value={subjectFilter} onValueChange={setSubjectFilter}>
-          <SelectTrigger className="w-full sm:w-48">
+          <SelectTrigger className="w-full sm:w-44">
             <SelectValue placeholder="Matière" />
           </SelectTrigger>
           <SelectContent>
@@ -570,7 +570,7 @@ export default function Grades() {
         </Select>
 
         <Select value={trimesterFilter} onValueChange={setTrimesterFilter}>
-          <SelectTrigger className="w-full sm:w-36">
+          <SelectTrigger className="w-full sm:w-32">
             <SelectValue placeholder="Trimestre" />
           </SelectTrigger>
           <SelectContent>
@@ -582,7 +582,7 @@ export default function Grades() {
         </Select>
 
         <Select value={gradeTypeFilter} onValueChange={setGradeTypeFilter}>
-          <SelectTrigger className="w-full sm:w-40">
+          <SelectTrigger className="w-full sm:w-36">
             <SelectValue placeholder="Type" />
           </SelectTrigger>
           <SelectContent>
@@ -593,18 +593,20 @@ export default function Grades() {
             <SelectItem value="Participation">Particip.</SelectItem>
           </SelectContent>
         </Select>
+      </div>
 
+      <div className="flex flex-wrap gap-2 mb-6 sm:justify-end">
         <ColumnCustomizer
           columns={allColumns}
           visibleColumns={visibleColumns}
           onColumnsChange={setVisibleColumns}
         />
-        
+
         <Button onClick={exportCSV} variant="outline">
           <Download className="w-4 h-4 mr-2" />
           CSV
         </Button>
-        
+
         <Button onClick={exportPDF} className="bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-primary-light)]">
           <FileText className="w-4 h-4 mr-2" />
           PDF

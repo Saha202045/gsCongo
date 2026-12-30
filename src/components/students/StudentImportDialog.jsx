@@ -8,12 +8,12 @@ import { Download, Upload, Loader2, CheckCircle2, AlertTriangle, XCircle, Pencil
 import { notify } from "@/lib/notify";
 
 const TEMPLATE_HEADERS = [
-  "Prénom*", "Nom*", "Genre", "Matricule", "Date de naissance (AAAA-MM-JJ)",
+  "Nom*", "Prénom*", "Genre", "Matricule", "Date de naissance (AAAA-MM-JJ)",
   "Classe", "Nom du parent", "Téléphone parent", "Email parent", "Adresse"
 ];
 
 const TEMPLATE_EXAMPLE_ROW = [
-  "Jean", "Dupont", "Masculin", "E2024001", "2015-03-12",
+  "Dupont", "Jean", "Masculin", "E2024001", "2015-03-12",
   "6ème A", "Paul Dupont", "+243 812 345 678", "parent@email.com", "12 avenue de la Paix"
 ];
 

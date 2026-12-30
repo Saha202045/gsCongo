@@ -17,6 +17,7 @@ import { GraduationCap, Search, Edit, Trash2, Download, FileText, Printer, Uploa
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { format } from "date-fns";
@@ -32,6 +33,8 @@ export default function Students() {
   const [showForm, setShowForm] = useState(false);
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [deleteStudent, setDeleteStudent] = useState(null);
+  const [selectedIds, setSelectedIds] = useState(new Set());
+  const [showBulkDeleteDialog, setShowBulkDeleteDialog] = useState(false);
   const [search, setSearch] = useState("");
   const [classFilter, setClassFilter] = useState("all");
   
@@ -96,11 +99,45 @@ export default function Students() {
     }
   };
 
+  const toggleSelectOne = (id, checked) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (checked) next.add(id); else next.delete(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = (checked) => {
+    setSelectedIds(checked ? new Set(filteredStudents.map(s => s.id)) : new Set());
+  };
+
+  const handleBulkDelete = async () => {
+    try {
+      const { error } = await supabase
+        .from('students')
+        .delete()
+        .in('id', [...selectedIds]);
+
+      if (error) throw error;
+
+      setSelectedIds(new Set());
+      setShowBulkDeleteDialog(false);
+      loadData();
+    } catch (error) {
+      console.error('Erreur:', error);
+      notify('Erreur lors de la suppression', { variant: 'destructive' });
+    }
+  };
+
   const filteredStudents = students.filter(s => {
     const matchesSearch = `${s.first_name} ${s.last_name} ${s.matricule || ''}`.toLowerCase().includes(search.toLowerCase());
     const matchesClass = classFilter === "all" || s.class_id === classFilter;
     return matchesSearch && matchesClass;
   });
+
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [search, classFilter, selectedYear]);
 
   const getClassName = (classId) => {
     if (!classId) return "-";
@@ -312,6 +349,31 @@ export default function Students() {
   // ✅ Filtrer les colonnes à afficher
   const columns = allColumns.filter(col => visibleColumns.includes(col.key));
 
+  const allFilteredSelected = filteredStudents.length > 0 && filteredStudents.every(s => selectedIds.has(s.id));
+  const someFilteredSelected = filteredStudents.some(s => selectedIds.has(s.id));
+
+  const tableColumns = can('students', 'delete') ? [
+    {
+      key: "select",
+      header: (
+        <Checkbox
+          checked={allFilteredSelected ? true : (someFilteredSelected ? "indeterminate" : false)}
+          onCheckedChange={(checked) => toggleSelectAll(!!checked)}
+          aria-label="Tout sélectionner"
+        />
+      ),
+      cell: (row) => (
+        <Checkbox
+          checked={selectedIds.has(row.id)}
+          onCheckedChange={(checked) => toggleSelectOne(row.id, !!checked)}
+          onClick={(e) => e.stopPropagation()}
+          aria-label="Sélectionner"
+        />
+      )
+    },
+    ...columns
+  ] : columns;
+
   // ✅ Colonnes/lignes texte partagées entre l'export PDF et l'impression
   const buildStudentsExportColumns = () => columns.filter(col => col.key !== 'actions' && col.key !== 'photo');
 
@@ -503,8 +565,8 @@ export default function Students() {
         actionLabel="Ajouter un élève"
       />
 
-      <div className="flex flex-col sm:flex-row gap-4 mb-6">
-        <div className="relative flex-1">
+      <div className="flex flex-col sm:flex-row gap-3 mb-3">
+        <div className="relative flex-1 min-w-[220px]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <Input
             placeholder="Rechercher un élève..."
@@ -524,6 +586,9 @@ export default function Students() {
             ))}
           </SelectContent>
         </Select>
+      </div>
+
+      <div className="flex flex-wrap gap-2 mb-6 sm:justify-end">
         <ColumnCustomizer
           columns={allColumns}
           visibleColumns={visibleColumns}
@@ -547,10 +612,16 @@ export default function Students() {
           <Printer className="w-4 h-4 mr-2" />
           Imprimer
         </Button>
+        {can('students', 'delete') && selectedIds.size > 0 && (
+          <Button onClick={() => setShowBulkDeleteDialog(true)} variant="destructive">
+            <Trash2 className="w-4 h-4 mr-2" />
+            Supprimer la sélection ({selectedIds.size})
+          </Button>
+        )}
       </div>
 
       <DataTable
-        columns={columns}
+        columns={tableColumns}
         data={filteredStudents}
         isLoading={isLoading}
         emptyMessage="Aucun élève trouvé"
@@ -589,6 +660,23 @@ export default function Students() {
           <AlertDialogFooter>
             <AlertDialogCancel>Annuler</AlertDialogCancel>
             <AlertDialogAction onClick={handleDelete} className="bg-red-500 hover:bg-red-600">
+              Supprimer
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={showBulkDeleteDialog} onOpenChange={setShowBulkDeleteDialog}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Supprimer {selectedIds.size} élève{selectedIds.size > 1 ? "s" : ""} ?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Cette action est irréversible. Toutes les données des élèves sélectionnés seront supprimées.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Annuler</AlertDialogCancel>
+            <AlertDialogAction onClick={handleBulkDelete} className="bg-red-500 hover:bg-red-600">
               Supprimer
             </AlertDialogAction>
           </AlertDialogFooter>

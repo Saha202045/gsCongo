@@ -5,9 +5,10 @@ import { useSchoolYear } from '@/contexts/SchoolYearContext';
 import { useSearchParams, useNavigate } from "react-router-dom";
 import PageHeader from "@/components/common/PageHeader";
 import InvoicePrint from "@/components/payments/InvoicePrint";
+import FamilyInvoicePrint from "@/components/payments/FamilyInvoicePrint";
 import PrintPreviewModal from "@/components/common/PrintPreviewModal";
 import PaymentForm from "@/components/payments/PaymentForm";
-import { ArrowLeft, Receipt, Calendar, DollarSign, CreditCard, Printer, Pencil, FileText } from "lucide-react";
+import { ArrowLeft, Receipt, Calendar, DollarSign, CreditCard, Printer, Pencil, FileText, Users, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -34,6 +35,9 @@ export default function StudentPaymentHistory() {
   const [isLoading, setIsLoading] = useState(true);
   const [printPayment, setPrintPayment] = useState(null);
   const [editingPayment, setEditingPayment] = useState(null);
+  const [authorsById, setAuthorsById] = useState({});
+  const [groupReceiptNumbers, setGroupReceiptNumbers] = useState(new Set());
+  const [familyReceipt, setFamilyReceipt] = useState(null);
 
   useEffect(() => {
     if (studentId) {
@@ -73,10 +77,65 @@ export default function StudentPaymentHistory() {
         .order('payment_date', { ascending: false });
 
       setPayments(paymentsData || []);
+
+      // Auteur de chaque paiement (discret, pour que l'admin voie qui a encaissé quoi)
+      const authorIds = [...new Set((paymentsData || []).map(p => p.created_by).filter(Boolean))];
+      if (authorIds.length > 0) {
+        const { data: profilesData } = await supabase
+          .from('profiles')
+          .select('id, full_name')
+          .in('id', authorIds);
+        const map = {};
+        (profilesData || []).forEach(p => { map[p.id] = p.full_name; });
+        setAuthorsById(map);
+      } else {
+        setAuthorsById({});
+      }
+
+      // Détecter les paiements qui font partie d'un reçu groupé (fratrie) pour
+      // proposer de revoir le reçu familial complet plutôt que ce seul paiement.
+      const receiptNumbers = [...new Set((paymentsData || []).map(p => p.receipt_number).filter(Boolean))];
+      if (receiptNumbers.length > 0) {
+        const { data: sameReceipts } = await supabase
+          .from('payments')
+          .select('receipt_number, student_id')
+          .in('receipt_number', receiptNumbers);
+        const byReceipt = {};
+        (sameReceipts || []).forEach(p => {
+          byReceipt[p.receipt_number] = byReceipt[p.receipt_number] || new Set();
+          byReceipt[p.receipt_number].add(p.student_id);
+        });
+        setGroupReceiptNumbers(new Set(
+          Object.entries(byReceipt).filter(([, ids]) => ids.size > 1).map(([rn]) => rn)
+        ));
+      } else {
+        setGroupReceiptNumbers(new Set());
+      }
     } catch (error) {
       console.error('Erreur:', error);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const viewGroupReceipt = async (payment) => {
+    try {
+      const { data: rows, error } = await supabase
+        .from('payments')
+        .select('*')
+        .eq('receipt_number', payment.receipt_number);
+      if (error) throw error;
+
+      const studentIds = [...new Set((rows || []).map(p => p.student_id).filter(Boolean))];
+      const { data: studentsData } = await supabase.from('students').select('*').in('id', studentIds);
+      const classIds = [...new Set((studentsData || []).map(s => s.class_id).filter(Boolean))];
+      const { data: classesData } = classIds.length
+        ? await supabase.from('classes').select('*').in('id', classIds)
+        : { data: [] };
+
+      setFamilyReceipt({ paymentRows: rows || [], students: studentsData || [], classes: classesData || [] });
+    } catch (error) {
+      console.error('Erreur:', error);
     }
   };
 
@@ -413,90 +472,83 @@ export default function StudentPaymentHistory() {
             <p className="text-slate-500">Aucun paiement enregistré pour l'année {selectedYear}</p>
           </div>
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-2">
             {payments.map((payment) => (
-              <Card key={payment.id} className="p-6 hover:shadow-md transition-shadow">
-                <div className="flex items-start justify-between">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-3 mb-3">
-                      <Badge className={paymentTypeColors[payment.payment_type]}>
-                        {payment.payment_type}
-                      </Badge>
-                      <Badge variant="outline" className="flex items-center gap-1">
-                        <Calendar className="w-3 h-3" />
-                        {payment.payment_date && format(new Date(payment.payment_date), "dd MMMM yyyy", { locale: fr })}
-                      </Badge>
-                      {payment.trimester && (
-                        <Badge variant="outline">{payment.trimester}</Badge>
-                      )}
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-3">
-                      <div>
-                        <p className="text-sm text-slate-600">Montant</p>
-                        <p className="text-xl font-bold text-emerald-600">
-                          {formatAmount(payment.amount)} FCFA
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-sm text-slate-600">Mode de paiement</p>
-                        <p className="font-medium text-slate-800">{payment.payment_method}</p>
-                      </div>
-                      <div>
-                        <p className="text-sm text-slate-600">N° Reçu</p>
-                        <p className="font-medium text-slate-800">{payment.receipt_number || "-"}</p>
-                      </div>
-                    </div>
-
-                    {payment.months && payment.months.length > 0 && (
-                      <div className="mb-2">
-                        <p className="text-sm text-slate-600 mb-1">Mois payés:</p>
-                        <div className="flex flex-wrap gap-1">
-                          {payment.months.map((month, i) => (
-                            <Badge key={i} variant="secondary" className="text-xs">
-                              {month}
-                            </Badge>
-                          ))}
-                        </div>
-                      </div>
+              <Card key={payment.id} className="p-3 hover:shadow-sm transition-shadow">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2 min-w-0">
+                    <Badge className={paymentTypeColors[payment.payment_type]}>
+                      {payment.payment_type}
+                    </Badge>
+                    <span className="text-xs text-slate-500 flex items-center gap-1">
+                      <Calendar className="w-3 h-3" />
+                      {payment.payment_date && format(new Date(payment.payment_date), "dd MMM yyyy", { locale: fr })}
+                    </span>
+                    {payment.trimester && (
+                      <Badge variant="outline" className="text-xs">{payment.trimester}</Badge>
                     )}
-
-                    {payment.notes && (
-                      <div className="mt-2 p-3 bg-slate-50 rounded-lg">
-                        <p className="text-sm text-slate-600">{payment.notes}</p>
-                      </div>
-                    )}
+                    <span className="text-lg font-bold text-emerald-600 ml-1">
+                      {formatAmount(payment.amount)} FCFA
+                    </span>
                   </div>
 
-                  <div className="flex flex-col gap-2 ml-4">
+                  <div className="flex items-center gap-1">
+                    {groupReceiptNumbers.has(payment.receipt_number) && (
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        title="Revoir le reçu familial"
+                        onClick={() => viewGroupReceipt(payment)}
+                      >
+                        <Users className="w-4 h-4" />
+                      </Button>
+                    )}
                     {can('payments', 'edit') && (
                       <Button
                         variant="outline"
-                        size="sm"
+                        size="icon"
+                        title="Modifier"
                         onClick={() => setEditingPayment(payment)}
                       >
-                        <Pencil className="w-4 h-4 mr-2" />
-                        Modifier
+                        <Pencil className="w-4 h-4" />
                       </Button>
                     )}
                     <Button
                       variant="outline"
-                      size="sm"
+                      size="icon"
+                      title="Télécharger en PDF"
                       onClick={() => generatePaymentPDF(payment)}
                     >
-                      <FileText className="w-4 h-4 mr-2" />
-                      PDF
+                      <FileText className="w-4 h-4" />
                     </Button>
                     <Button
                       variant="outline"
-                      size="sm"
+                      size="icon"
+                      title="Imprimer"
                       onClick={() => setPrintPayment({ payment, student, classData, totalPaid, balance: remaining })}
                     >
-                      <Printer className="w-4 h-4 mr-2" />
-                      Imprimer
+                      <Printer className="w-4 h-4" />
                     </Button>
                   </div>
                 </div>
+
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5 text-xs text-slate-500">
+                  <span>Mode: {payment.payment_method}</span>
+                  <span>N° {payment.receipt_number || "-"}</span>
+                  {payment.created_by && (
+                    <span className="flex items-center gap-1">
+                      <User className="w-3 h-3" />
+                      {authorsById[payment.created_by] || "Utilisateur"}
+                    </span>
+                  )}
+                  {payment.months && payment.months.length > 0 && (
+                    <span>Mois: {payment.months.join(", ")}</span>
+                  )}
+                </div>
+
+                {payment.notes && (
+                  <p className="mt-1 text-xs text-slate-500 italic">{payment.notes}</p>
+                )}
               </Card>
             ))}
           </div>
@@ -525,6 +577,19 @@ export default function StudentPaymentHistory() {
           />
         )}
       </PrintPreviewModal>
+
+      {familyReceipt && (
+        <div className="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center p-4" onClick={() => setFamilyReceipt(null)}>
+          <div className="bg-white rounded-lg max-w-4xl w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <FamilyInvoicePrint
+              paymentRows={familyReceipt.paymentRows}
+              students={familyReceipt.students}
+              classes={familyReceipt.classes}
+              onClose={() => setFamilyReceipt(null)}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { supabase, supabaseUrl, supabaseAnonKey } from "@/lib/supabase";
 import { useAuth } from "@/contexts/AuthContext";
 import { useConfirm } from "@/contexts/ConfirmContext";
+import { useSchoolYear } from "@/contexts/SchoolYearContext";
 import PageHeader from "@/components/common/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,8 +38,11 @@ const ACTIONS = [
 export default function UsersRoles() {
   const { schoolId, can, user: currentUser } = useAuth();
   const confirm = useConfirm();
+  const { sharedYear, availableYears } = useSchoolYear();
   const [activeTab, setActiveTab] = useState("roles");
   const [roles, setRoles] = useState([]);
+  const [classes, setClasses] = useState([]);
+  const [roleClassYear, setRoleClassYear] = useState({});
   const [users, setUsers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [newRoleName, setNewRoleName] = useState("");
@@ -65,18 +69,20 @@ export default function UsersRoles() {
   const loadData = async () => {
     setIsLoading(true);
     try {
-      const [rolesRes, usersRes] = await Promise.all([
+      const [rolesRes, usersRes, classesRes] = await Promise.all([
         supabase
           .from("roles")
-          .select("id, name, is_owner_role, role_permissions(id, resource, can_view, can_create, can_edit, can_delete)")
+          .select("id, name, is_owner_role, restrict_to_classes, role_permissions(id, resource, can_view, can_create, can_edit, can_delete), role_classes(id, class_id, school_year)")
           .order("created_at"),
         supabase
           .from("profiles")
           .select("id, full_name, email, role_id, is_blocked, roles(name)")
-          .order("created_at")
+          .order("created_at"),
+        supabase.from("classes").select("id, name").order("name")
       ]);
       setRoles(rolesRes.data || []);
       setUsers(usersRes.data || []);
+      setClasses(classesRes.data || []);
     } catch (error) {
       console.error("Erreur:", error);
       notify("Erreur lors du chargement", { variant: "destructive" });
@@ -175,6 +181,45 @@ export default function UsersRoles() {
       console.error("Erreur:", error);
       notify("Erreur lors de la mise à jour du droit", { variant: "destructive" });
       await loadData();
+    }
+  };
+
+  const toggleRestrictToClasses = async (role, value) => {
+    setRoles(prev => prev.map(r => r.id === role.id ? { ...r, restrict_to_classes: value } : r));
+    const { error } = await supabase.from("roles").update({ restrict_to_classes: value }).eq("id", role.id);
+    if (error) {
+      console.error("Erreur:", error);
+      notify("Erreur lors de la mise à jour", { variant: "destructive" });
+      await loadData();
+    }
+  };
+
+  const getRoleClassYear = (roleId) => roleClassYear[roleId] || sharedYear;
+
+  const toggleRoleClass = async (role, classId, checked) => {
+    const year = getRoleClassYear(role.id);
+    if (checked) {
+      const { data, error } = await supabase
+        .from("role_classes")
+        .insert([{ role_id: role.id, class_id: classId, school_year: year }])
+        .select()
+        .single();
+      if (error) {
+        console.error("Erreur:", error);
+        notify("Erreur lors de l'attribution de la classe", { variant: "destructive" });
+        return;
+      }
+      setRoles(prev => prev.map(r => r.id === role.id ? { ...r, role_classes: [...r.role_classes, data] } : r));
+    } else {
+      const existing = role.role_classes.find(rc => rc.class_id === classId && rc.school_year === year);
+      if (!existing) return;
+      const { error } = await supabase.from("role_classes").delete().eq("id", existing.id);
+      if (error) {
+        console.error("Erreur:", error);
+        notify("Erreur lors du retrait de la classe", { variant: "destructive" });
+        return;
+      }
+      setRoles(prev => prev.map(r => r.id === role.id ? { ...r, role_classes: r.role_classes.filter(rc => rc.id !== existing.id) } : r));
     }
   };
 
@@ -419,6 +464,7 @@ export default function UsersRoles() {
               ) : !expandedRoleIds[role.id] ? (
                 <p className="text-sm text-slate-400 italic">Cliquez sur le nom du rôle pour afficher/masquer les droits.</p>
               ) : (
+                <>
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead>
@@ -450,6 +496,60 @@ export default function UsersRoles() {
                     </tbody>
                   </table>
                 </div>
+
+                <div className="mt-6 pt-6 border-t border-slate-100">
+                  <label className="flex items-center gap-2 cursor-pointer mb-3">
+                    <Checkbox
+                      checked={role.restrict_to_classes}
+                      onCheckedChange={(value) => toggleRestrictToClasses(role, !!value)}
+                    />
+                    <span className="text-sm font-medium text-slate-700">Limiter ce rôle à certaines classes</span>
+                  </label>
+
+                  {role.restrict_to_classes && (
+                    <div className="bg-slate-50 rounded-xl p-4">
+                      <div className="flex items-center gap-2 mb-3">
+                        <Label className="text-xs text-slate-500 whitespace-nowrap">Pour l'année</Label>
+                        <Select
+                          value={getRoleClassYear(role.id)}
+                          onValueChange={(v) => setRoleClassYear(prev => ({ ...prev, [role.id]: v }))}
+                        >
+                          <SelectTrigger className="h-8 w-40 text-sm">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {availableYears.map(y => (
+                              <SelectItem key={y} value={y}>{y}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <p className="text-xs text-slate-500 mb-3">
+                        Les classes cochées ici ne s'appliquent qu'à l'année sélectionnée — à refaire pour chaque nouvelle année scolaire.
+                      </p>
+                      {classes.length === 0 ? (
+                        <p className="text-sm text-slate-400 italic">Aucune classe créée pour le moment.</p>
+                      ) : (
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                          {classes.map(c => {
+                            const year = getRoleClassYear(role.id);
+                            const checked = role.role_classes.some(rc => rc.class_id === c.id && rc.school_year === year);
+                            return (
+                              <label key={c.id} className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                                <Checkbox
+                                  checked={checked}
+                                  onCheckedChange={(value) => toggleRoleClass(role, c.id, !!value)}
+                                />
+                                {c.name}
+                              </label>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+                </>
               )}
             </div>
           ))}

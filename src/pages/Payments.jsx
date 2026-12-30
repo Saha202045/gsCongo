@@ -10,11 +10,12 @@ import InvoicePrint from "@/components/payments/InvoicePrint";
 import FamilyPaymentForm from "@/components/payments/FamilyPaymentForm";
 import FamilyInvoicePrint from "@/components/payments/FamilyInvoicePrint";
 import DailyPaymentsSummary from "@/components/payments/DailyPaymentsSummary";
-import { CreditCard, Search, DollarSign, AlertCircle, CheckCircle, Plus, History, Download, FileText, Printer, Users, Calendar } from "lucide-react";
+import { CreditCard, Search, DollarSign, AlertCircle, CheckCircle, Plus, History, Download, FileText, Printer, Users, Calendar, Receipt } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
 import { Link } from "react-router-dom";
 import { format } from "date-fns";
@@ -46,6 +47,7 @@ export default function Payments() {
   const [printTableData, setPrintTableData] = useState(null);
   const [showFamilyForm, setShowFamilyForm] = useState(false);
   const [familyReceipt, setFamilyReceipt] = useState(null);
+  const [showGroupReceiptsDialog, setShowGroupReceiptsDialog] = useState(false);
   const [showDailySummary, setShowDailySummary] = useState(false);
   const [search, setSearch] = useState("");
   const [classFilter, setClassFilter] = useState("all");
@@ -291,6 +293,26 @@ export default function Payments() {
     link.click();
   };
 
+  // Reçus groupés (paiements famille) : plusieurs paiements partageant le même
+  // N° de reçu sur des élèves différents — pour pouvoir en revoir un à tout
+  // moment, même après avoir fermé la fenêtre d'origine.
+  const groupedReceiptsByNumber = {};
+  payments.forEach(p => {
+    if (!p.receipt_number) return;
+    groupedReceiptsByNumber[p.receipt_number] = groupedReceiptsByNumber[p.receipt_number] || [];
+    groupedReceiptsByNumber[p.receipt_number].push(p);
+  });
+  const groupedReceiptsList = Object.entries(groupedReceiptsByNumber)
+    .filter(([, rows]) => new Set(rows.map(r => r.student_id)).size > 1)
+    .map(([receiptNumber, rows]) => ({
+      receiptNumber,
+      rows,
+      date: rows[0]?.payment_date,
+      total: rows.reduce((sum, r) => sum + (r.amount || 0), 0),
+      studentCount: new Set(rows.map(r => r.student_id)).size
+    }))
+    .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
+
   return (
     <div>
       <PageHeader
@@ -327,8 +349,8 @@ export default function Payments() {
       </div>
 
       {/* Filtres */}
-      <div className="flex flex-col sm:flex-row gap-4 mb-6">
-        <div className="relative flex-1">
+      <div className="flex flex-col sm:flex-row gap-3 mb-3">
+        <div className="relative flex-1 min-w-[220px]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <Input
             placeholder="Rechercher un élève..."
@@ -359,6 +381,9 @@ export default function Payments() {
             <SelectItem value="unpaid">Non payé</SelectItem>
           </SelectContent>
         </Select>
+      </div>
+
+      <div className="flex flex-wrap gap-2 mb-6 sm:justify-end">
         {can('payments', 'create') && (
           <Button onClick={() => setShowFamilyForm(true)} variant="outline">
             <Users className="w-4 h-4 mr-2" />
@@ -369,6 +394,12 @@ export default function Payments() {
           <Calendar className="w-4 h-4 mr-2" />
           Récap du jour
         </Button>
+        {groupedReceiptsList.length > 0 && (
+          <Button onClick={() => setShowGroupReceiptsDialog(true)} variant="outline">
+            <Receipt className="w-4 h-4 mr-2" />
+            Reçus groupés
+          </Button>
+        )}
         <Button onClick={exportCSV} variant="outline">
           <Download className="w-4 h-4 mr-2" />
           CSV
@@ -553,6 +584,37 @@ export default function Payments() {
           </div>
         </div>
       )}
+
+      {/* Liste des reçus groupés (fratrie) pour pouvoir en revoir un */}
+      <Dialog open={showGroupReceiptsDialog} onOpenChange={setShowGroupReceiptsDialog}>
+        <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Reçus groupés (fratrie)</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2">
+            {groupedReceiptsList.map(g => (
+              <div key={g.receiptNumber} className="flex items-center justify-between p-3 border rounded-lg">
+                <div>
+                  <p className="text-sm font-medium text-slate-800">
+                    {g.date && format(new Date(g.date), "dd/MM/yyyy")} — {g.studentCount} élève{g.studentCount > 1 ? "s" : ""}
+                  </p>
+                  <p className="text-xs text-slate-500">N° {g.receiptNumber} • {formatAmount(g.total)} FCFA</p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setFamilyReceipt(g.rows);
+                    setShowGroupReceiptsDialog(false);
+                  }}
+                >
+                  Revoir
+                </Button>
+              </div>
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Récapitulatif journalier */}
       <DailyPaymentsSummary

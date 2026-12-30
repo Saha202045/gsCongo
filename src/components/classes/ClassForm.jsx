@@ -525,7 +525,7 @@ export default function ClassForm({ open, onClose, classData, onSave }) {
                   <Input
                     type="number"
                     min="0"
-                    step="1000"
+                    step="1"
                     value={formData.tuition_fee}
                     onChange={(e) => setFormData({ ...formData, tuition_fee: e.target.value })}
                     placeholder="150000"
